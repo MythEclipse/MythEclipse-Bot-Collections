@@ -31,7 +31,7 @@ export const en = {
   "proof.caption": "What a booster types. The bot creates the role; permissions never leave your staff.",
 
   "products.heading": "One home for every bot.",
-  "products.body": "One bot today. The next one lands here when it is actually ready. Every server gets its own isolated workspace.",
+  "products.body": "Live bots in the collection today, with more landing here when ready. Every bot keeps its own isolated workspace.",
   "products.loading": "Loading the collection…",
   "products.error": "The collection could not be loaded.",
   "products.retry": "Try again",

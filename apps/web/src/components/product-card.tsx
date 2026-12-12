@@ -20,11 +20,16 @@ export function ProductCard({ bot }: { bot: BotProduct }): React.ReactElement {
       <p className="product-tagline">{bot.tagline}</p>
       <p>{bot.description}</p>
       {bot.command && <code className="product-command">{bot.command}</code>}
-      {available && (
-        <Link className="product-link" to="/dashboard">
-          {t("product.manage")}
-        </Link>
-      )}
+      {available &&
+        (bot.dashboardUrl?.startsWith("http://") || bot.dashboardUrl?.startsWith("https://") ? (
+          <a className="product-link" href={bot.dashboardUrl} target="_blank" rel="noreferrer">
+            {t("product.manage")}
+          </a>
+        ) : (
+          <Link className="product-link" to="/dashboard">
+            {t("product.manage")}
+          </Link>
+        ))}
     </article>
   );
 }

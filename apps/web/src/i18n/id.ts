@@ -33,7 +33,7 @@ export const id: Messages = {
   "proof.caption": "Beginilah perintah yang diketik member. Bot yang membuat role-nya, dan izin staf tidak pernah tersentuh.",
 
   "products.heading": "Satu rumah untuk semua bot.",
-  "products.body": "Satu bot hari ini. Bot berikutnya muncul di sini begitu benar-benar siap. Setiap server punya ruang kerjanya sendiri.",
+  "products.body": "Bot yang sudah aktif di koleksi hari ini, dan bot berikutnya menyusul saat siap. Setiap bot punya ruang kerjanya sendiri.",
   "products.loading": "Memuat koleksi…",
   "products.error": "Koleksi gagal dimuat.",
   "products.retry": "Coba lagi",

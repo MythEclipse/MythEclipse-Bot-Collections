@@ -72,9 +72,12 @@ describe("public endpoints", () => {
     const response = await app.request("/api/public/bots");
 
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { bots: Array<{ slug: string; command: string | null }> };
-    expect(body.bots.map((bot) => bot.slug)).toEqual(["booster-role"]);
+    const body = (await response.json()) as {
+      bots: Array<{ slug: string; command: string | null; dashboardUrl?: string | null }>;
+    };
+    expect(body.bots.map((bot) => bot.slug)).toEqual(["booster-role", "gmw"]);
     expect(body.bots[0]?.command).toBe("/booster-role claim");
+    expect(body.bots[1]?.dashboardUrl).toBe("https://gmw.asepharyana.my.id");
   });
 });
 

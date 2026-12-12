@@ -12,6 +12,7 @@ paket sendiri di `apps/`, sementara web dashboard, API, dan kontrak bersama
 | Bot | Paket | Status |
 |---|---|---|
 | Booster Role | `apps/booster-role` | live — role kosmetik untuk member yang boost |
+| Nous (GMW) | repo terpisah (`GMW`, dashboard <https://gmw.asepharyana.my.id>) | live — moderasi otomatis berbasis AI (hapus pesan melanggar, anti-bypass multi-pesan, reset nickname ofensif) |
 | Community Guard | — | coming soon, belum ada kode |
 
 Bagian teknis di bawah ini menjelaskan bot Booster Role, bot pertama di koleksi
@@ -125,10 +126,33 @@ bukan per situs):
 |---|---|
 | Privacy policy (Booster Role) | <https://dcbot.asepharyana.my.id/apps/booster-role/privacy> |
 | Terms of service (Booster Role) | <https://dcbot.asepharyana.my.id/apps/booster-role/terms> |
+| Privacy policy (Nous / GMW) | <https://dcbot.asepharyana.my.id/apps/gmw/privacy> |
+| Terms of service (Nous / GMW) | <https://dcbot.asepharyana.my.id/apps/gmw/terms> |
 | Support | <https://dcbot.asepharyana.my.id/support> |
-| Install link | `https://discord.com/oauth2/authorize?client_id=1504869409687076864&permissions=268435456&integration_type=0&scope=bot+applications.commands` |
+| Install link (Booster Role) | `https://discord.com/oauth2/authorize?client_id=1504869409687076864&permissions=268435456&integration_type=0&scope=bot+applications.commands` |
+| Install link (Nous / GMW) | `https://discord.com/oauth2/authorize?client_id=1581172491869757542&permissions=134292480&integration_type=0&scope=bot` |
 
-`permissions=268435456` adalah **Manage Roles** saja.
+`permissions=268435456` adalah **Manage Roles** saja (Booster Role).
+`permissions=134292480` adalah **View Channels**, **Read Message History**, **Manage Messages**, dan **Manage Nicknames** (Nous / GMW).
+
+#### Cara Verifikasi Discord & Pengajuan Privileged Intents (Nous / GMW)
+
+1. **General Information** (Discord Developer Portal → *General Information*):
+   - **Terms of Service URL**: `https://dcbot.asepharyana.my.id/apps/gmw/terms`
+   - **Privacy Policy URL**: `https://dcbot.asepharyana.my.id/apps/gmw/privacy`
+   - **App Description**: `Automated AI moderation bot that monitors non-NSFW channels for rule violations, split-message bypasses, and offensive nicknames.`
+2. **Privileged Gateway Intents** (Discord Developer Portal → *Bot → Privileged Gateway Intents*):
+   - **Message Content Intent** (`YES`):
+     > *Justification*: Nous (GMW) provides real-time automated AI content moderation for Discord servers. It requires `MESSAGE_CONTENT` to inspect message text, edits, embeds, stickers, and attachment metadata in monitored non-NSFW channels so it can detect hate speech, harassment, scams/phishing, gambling promotions, and multi-message/split-message evasion attempts, and automatically delete violating messages. Data is retained for 30 days for moderation audit logs and is never sold or used for advertising or third-party model training.
+   - **Server Members Intent** (`YES`):
+     > *Justification*: Nous (GMW) requires `GUILD_MEMBERS` to read member display names/nicknames and role IDs in order to detect offensive nicknames, respect configured staff exempt roles, and automatically reset violating nicknames.
+   - **Presence Intent** (`NO`): Tetap nonaktif.
+3. **OAuth2 & Role Hierarchy**:
+   - Gunakan install link dengan `permissions=134292480` (`scope=bot`).
+   - Pastikan posisi role **Nous** di *Server Settings → Roles* berada **di atas** role member biasa agar `Manage Nicknames` tidak terkena `50013 Missing Permissions`.
+4. **Checklist Sebelum Submit Verifikasi**:
+   - Pastikan `https://dcbot.asepharyana.my.id/apps/gmw/privacy` dan `/apps/gmw/terms` dapat diakses publik (`200 OK`).
+   - Pastikan dashboard `https://gmw.asepharyana.my.id` aktif dan bot `Nous` online di server target.
 
 Halaman legal disimpan di `apps/web/src/legal/`: satu modul konten per bot plus
 satu entri di `legal/index.ts`. Route-nya `/apps/$slug/privacy` dan

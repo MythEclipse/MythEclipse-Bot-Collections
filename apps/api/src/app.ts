@@ -33,8 +33,21 @@ const botProducts: BotProduct[] = [
     description: "Give boosters a safe, polished way to express themselves without touching staff permissions.",
     status: "available",
     accent: "#c6f36b",
-    command: "/booster-role claim"
+    command: "/booster-role claim",
+    dashboardUrl: "/dashboard"
   },
+  {
+    id: "gmw",
+    slug: "gmw",
+    name: "Nous (GMW)",
+    tagline: "Automated AI moderation that catches rule breaks and split-message bypasses.",
+    description:
+      "Monitors text, edits, attachments, and nicknames in non-NSFW channels, automatically removing violating messages and resetting offensive nicknames.",
+    status: "available",
+    accent: "#38bdf8",
+    command: null,
+    dashboardUrl: "https://gmw.asepharyana.my.id"
+  }
 ];
 
 export type OAuthGateway = {

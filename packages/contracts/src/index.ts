@@ -66,6 +66,8 @@ export type BotProduct = {
   accent: string;
   /** The slash command a member actually types, when the bot has one. */
   command: string | null;
+  /** External or internal URL for the bot's dashboard; defaults to /dashboard. */
+  dashboardUrl?: string | null;
 };
 
 export function verifyBoosterRole(input: VerificationInput): VerificationResult {
