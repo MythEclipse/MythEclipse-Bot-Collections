@@ -1,3 +1,10 @@
+# [1.9.0](https://github.com/MythEclipse/MythEclipse-Bot-Collections/compare/v1.8.8...v1.9.0) (2026-12-12)
+
+
+### Features
+
+* **legal:** add Nous (GMW) privacy policy, terms, catalog, and verification guide ([17dafaf](https://github.com/MythEclipse/MythEclipse-Bot-Collections/commit/17dafaffe1c4a786ea522b0bb5d070cefd187779))
+
 ## [1.8.8](https://github.com/MythEclipse/MythEclipse-Bot-Collections/compare/v1.8.7...v1.8.8) (2026-11-17)
 
 
