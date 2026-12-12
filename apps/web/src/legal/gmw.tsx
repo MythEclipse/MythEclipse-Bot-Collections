@@ -66,7 +66,7 @@ const privacyBody = (
           [
             "Message content and edit history (monitored non-NSFW channels)",
             "To evaluate rule compliance, catch split-message bypasses, and show moderation context to server admins.",
-            "Yes, 30-day retention by default"
+            "Yes, encrypted at rest (AES-256-GCM), 30-day retention by default"
           ],
           [
             "Attachment metadata and moderation archive copies",
@@ -124,6 +124,12 @@ const privacyBody = (
         operator-controlled storage. Bot tokens, LLM API keys, and database credentials are held in Bitwarden Secrets
         Manager and readable only by the service accounts that run the bot. Host access is limited to the operator over
         SSH keys.
+      </p>
+      <p>
+        Stored message content, edit history, and moderation analysis/evidence are encrypted at rest before being written
+        to PostgreSQL using <strong>AES-256-GCM</strong> with a unique random 96-bit nonce per field. The 256-bit
+        encryption key is stored exclusively in Bitwarden Secrets Manager (never in the database or source code), so raw
+        database dumps cannot be read without the key.
       </p>
     </Section>
 
