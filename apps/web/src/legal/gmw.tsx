@@ -99,7 +99,8 @@ const privacyBody = (
           "Detect multi-message / split-message bypasses (e.g., splitting a prohibited word across consecutive short messages by the same author) and remove all participating fragments.",
           "Automatically delete violating messages and reset offensive nicknames (with fallback replacement if the global display name is also offensive).",
           "Display moderation queues, verdicts, and server statistics on the operator dashboard (https://gmw.asepharyana.my.id).",
-          "Message text, non-NSFW image descriptions, and suspect display names are sent to an operator-configured OpenAI-compatible LLM inference endpoint solely to produce moderation verdicts. Data is never sold, shared with advertisers, or used to train public AI models."
+          "Message text, non-NSFW image descriptions, and suspect display names are sent to an operator-configured OpenAI-compatible LLM inference endpoint solely to produce moderation verdicts.",
+          "Anonymized, PII-scrubbed moderation verdicts and short rule-violation examples may be used to fine-tune our private, internal content-moderation classifier to reduce false positives and improve Indonesian/English slang and evasion detection. Data is never sold, never shared with third parties or advertisers, and never used to train public or general-purpose generative AI models."
         ]}
       />
     </Section>
@@ -111,6 +112,7 @@ const privacyBody = (
           "We do not enforce auto-delete in NSFW-marked channels or configured excluded channels.",
           "We do not reset nicknames of members holding configured exempt staff roles.",
           "We do not sell, rent, or share server data with advertisers or data brokers.",
+          "We do not train public or general-purpose generative AI models on user messages, and we never share data with third-party AI training datasets.",
           "We do not run third-party analytics or tracking scripts on the dashboard."
         ]}
       />
