@@ -114,7 +114,7 @@ sama. Di dev, Vite mem-proxy `/api` ke `http://127.0.0.1:8787`; isi
   `SESSION_SECRET` (dibaca lewat `bws-exec dcbot-web`)
 - Static SPA: `/opt/booster-role/current/apps/web/dist` (dilayani Caddy)
 - API: unit `dcbot-web` di `127.0.0.1:4025`, route `/api/*` lewat Caddy
-- Rute Caddy adalah source of truth di repo `asepharyana/infra`
+- Rute Caddy adalah source of truth di repo `MythEclipse/infra`
   (`infra/caddy/Caddyfile.prod`)
 
 ### Discord app directory / verification
@@ -252,13 +252,13 @@ This repo publishes 1 image(s):
 
 | Package | Image |
 |---|---|
-| `booster-role` | `ghcr.io/asepharyana/Booster-role:booster-role:<version>` |
+| `booster-role` | `ghcr.io/mytheclipse/booster-role:<version>` |
 
 
 Pull one without touching the registry UI:
 
 ```bash
-docker pull ghcr.io/asepharyana/<repo>:<service>:<version>
+docker pull ghcr.io/mytheclipse/<service>:<version>
 ```
 
 ### Adding or removing an image
