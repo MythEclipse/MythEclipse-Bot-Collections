@@ -1,9 +1,9 @@
 {
-  "images": [
-    {
-      "package": "booster-role",
-      "context": ".",
-      "file": "Dockerfile"
-    }
-  ]
+    "images": [
+        {
+            "package": "booster-role",
+            "context": ".",
+            "file": "Dockerfile"
+        }
+    ]
 }

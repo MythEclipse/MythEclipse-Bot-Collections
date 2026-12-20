@@ -1,7 +1,7 @@
 services:
-  booster-role:
-    image: ghcr.io/asepharyana/booster-role:latest
-    container_name: booster-role
-    restart: always
-    env_file:
-      - .env
+    booster-role:
+        image: ghcr.io/mytheclipse/booster-role:latest
+        container_name: booster-role
+        restart: always
+        env_file:
+            - .env

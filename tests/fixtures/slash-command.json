@@ -1,0 +1,66 @@
+{
+    "name": "booster-role",
+    "description": "Manage your cosmetic booster role",
+    "options": [
+        {
+            "name": "claim",
+            "description": "Claim a new custom cosmetic booster role",
+            "type": 1,
+            "options": [
+                { "name": "name", "description": "Role name", "type": 3, "required": true },
+                { "name": "color", "description": "Primary hex color like #AABBCC", "type": 3 },
+                { "name": "color2", "description": "Secondary gradient hex color like #CCDDEE", "type": 3 },
+                { "name": "icon", "description": "Optional role icon image", "type": 11 }
+            ]
+        },
+        {
+            "name": "rename",
+            "description": "Rename your bot-managed booster role",
+            "type": 1,
+            "options": [{ "name": "name", "description": "New role name", "type": 3, "required": true }]
+        },
+        {
+            "name": "recolor",
+            "description": "Recolor your bot-managed booster role",
+            "type": 1,
+            "options": [
+                { "name": "color", "description": "Primary hex color like #AABBCC", "type": 3, "required": true },
+                { "name": "color2", "description": "Secondary gradient hex color like #CCDDEE", "type": 3 }
+            ]
+        },
+        {
+            "name": "icon",
+            "description": "Set an optional icon on your bot-managed booster role",
+            "type": 1,
+            "options": [{ "name": "image", "description": "Role icon image", "type": 11, "required": true }]
+        },
+        {
+            "name": "delete",
+            "description": "Delete your bot-managed booster role",
+            "type": 1
+        },
+        {
+            "name": "admin-delete",
+            "description": "Delete another user's bot-managed booster role",
+            "type": 1,
+            "options": [
+                {
+                    "name": "user",
+                    "description": "User whose booster role should be deleted",
+                    "type": 6,
+                    "required": true
+                }
+            ]
+        },
+        {
+            "name": "privacy",
+            "description": "Where your data goes, and how to have it deleted",
+            "type": 1
+        },
+        {
+            "name": "mydata",
+            "description": "Show what this bot stores about you",
+            "type": 1
+        }
+    ]
+}

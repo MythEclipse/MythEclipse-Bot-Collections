@@ -1,0 +1,32 @@
+[Unit]
+# Installed by scripts/deploy-direct.sh from deploy/booster-role.service.
+# Runs the Discord gateway bot from the release binary in `discord:gateway` mode:
+# slash commands, boost events and the periodic cleanup sweep.
+Description=booster-role — Discord gateway bot (Booster Role)
+Documentation=https://github.com/MythEclipse/MythEclipse-Bot-Collections
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=booster-role
+Group=booster-role
+# The deploy flips /opt/booster-role/current atomically, so the binary, public/
+# assets and views swap together and this path always resolves to the live release.
+WorkingDirectory=/opt/booster-role/current
+Environment=APP_ENV=production
+Environment=APP_BASE_PATH=/opt/booster-role/current
+# Runtime env comes from the `booster-role` secrets in Bitwarden Secrets Manager:
+# DISCORD_TOKEN, DISCORD_CLIENT_ID, DISCORD_GUILD_ID, BOOSTER_ENCRYPTION_KEY,
+# DATABASE_URL and the optional BOOSTER_* settings.
+ExecStart=/usr/local/bin/bws-exec booster-role /opt/booster-role/current/booster-role discord:gateway
+Restart=always
+RestartSec=5
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+MemoryMax=512M
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target

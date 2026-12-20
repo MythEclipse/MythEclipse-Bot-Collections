@@ -1,25 +1,44 @@
 {
-  "name": "mytheclipse-bot-collections",
-  "version": "1.9.4",
-  "private": true,
-  "packageManager": "pnpm@10.33.2",
-  "scripts": {
-    "dev": "pnpm --filter @mytheclipse/booster-role dev",
-    "web:dev": "pnpm --filter @mytheclipse/web dev",
-    "web:build": "pnpm --filter @mytheclipse/web build",
-    "api:dev": "pnpm --filter @mytheclipse/api dev",
-    "api:start": "pnpm --filter @mytheclipse/api start",
-    "moon:check": "moon run :typecheck && moon run :test",
-    "test": "pnpm --filter @mytheclipse/booster-role test && pnpm --filter @mytheclipse/contracts test && pnpm --filter @mytheclipse/api test",
-    "typecheck": "pnpm --filter @mytheclipse/booster-role typecheck",
-    "typecheck:all": "pnpm --filter @mytheclipse/booster-role typecheck && pnpm --filter @mytheclipse/contracts typecheck && pnpm --filter @mytheclipse/api typecheck && pnpm --filter @mytheclipse/web exec tsc --noEmit",
-    "lint": "pnpm --filter @mytheclipse/booster-role lint",
-    "db:generate": "pnpm --filter @mytheclipse/booster-role db:generate",
-    "db:migrate": "pnpm --filter @mytheclipse/booster-role db:migrate"
-  },
-  "pnpm": {
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "concurrently --kill-others --names server,vite --prefix-colors blue,magenta \"npm run dev:server\" \"npm run dev:vite\"",
+        "dev:server": "nodemon --watch src --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run\"",
+        "dev:gateway": "cargo run --quiet -- discord:gateway",
+        "dev:vite": "vp dev",
+        "build": "vp build",
+        "build:ssr": "vp build && vp build --ssr",
+        "ssr": "node bootstrap/ssr/app.js",
+        "types:check": "tsc --noEmit",
+        "check": "vp check",
+        "check:fix": "vp check --fix"
+    },
+    "dependencies": {
+        "@fontsource-variable/inter": "^5.3.1",
+        "@fontsource/instrument-serif": "^5.3.1",
+        "@inertiajs/react": "^3.11.0",
+        "@inertiajs/vite": "^3.11.0",
+        "@tailwindcss/vite": "^4.3.3",
+        "@types/react": "^19.3.0",
+        "@types/react-dom": "^19.3.0",
+        "@vitejs/plugin-react": "^6.1.1",
+        "react": "^19.3.0",
+        "react-dom": "^19.3.0",
+        "tailwindcss": "^4.3.3",
+        "typescript": "^5.9.3",
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+    },
+    "devDependencies": {
+        "@types/node": "^22.13.5",
+        "concurrently": "^10.0.6",
+        "laravel-vite-plugin": "^3.2.0",
+        "nodemon": "3.1.11",
+        "vite-plus": "1.8.0"
+    },
     "overrides": {
-      "esbuild": "0.25.0"
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+    },
+    "engines": {
+        "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
     }
-  }
 }

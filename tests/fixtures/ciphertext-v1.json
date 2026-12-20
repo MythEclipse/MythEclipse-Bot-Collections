@@ -1,0 +1,7 @@
+{
+    "key": "booster-role-test-encryption-key",
+    "guild_id": "1206212469148749834",
+    "user_id": "352042144430817281",
+    "ciphertext": "v1:AAECAwQFBgcICQoL:zyH6gNczy3DV6a2AeQvQow==:ApGhUSOcgoujP6Gj1FlgRcMF",
+    "blind_index": "990bc4cedc4ac30b8fc55bb5554c1d672822be64f58c72eccd03bf939bd3b73e"
+}

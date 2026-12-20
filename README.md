@@ -1,300 +1,239 @@
 # MythEclipse Bot Collections
 
-Kumpulan bot Discord buatan MythEclipse dalam satu monorepo. Setiap bot punya
-paket sendiri di `apps/`, sementara web dashboard, API, dan kontrak bersama
-(`packages/contracts`) dipakai bersama supaya aturan tidak diduplikasi.
+A small collection of carefully built Discord bots, served by one Laravel for Rust
+application. The Booster Role bot is live: it gives server boosters a cosmetic role
+they can name, colour and give an icon, and it enforces that the role stays
+cosmetic — no permissions, always below the anchor role.
 
-- Situs: <https://dcbot.asepharyana.my.id>
-- Dashboard: login Discord, hanya terbuka untuk admin server yang bot-nya aktif
+The repository is a **single crate**: one `Cargo.toml` at the root, one binary
+(`booster-role`), one process image. There is no monorepo, no pnpm workspace and no
+task runner. The landing page, dashboard and per-bot legal documents are an Inertia +
+React frontend built with Vite and served by the same binary as the API.
 
-## Bots
+## What is in the box
 
-| Bot | Paket | Status |
-|---|---|---|
-| Booster Role | `apps/booster-role` | live — role kosmetik untuk member yang boost |
-| Nous (GMW) | repo terpisah (`GMW`, dashboard <https://gmw.asepharyana.my.id>) | live — moderasi otomatis berbasis AI (hapus pesan melanggar, anti-bypass multi-pesan, reset nickname ofensif) |
-| Community Guard | — | coming soon, belum ada kode |
+- **Landing page** (`/`) — what the bots do, the product cards from the API
+  catalogue, and the support / privacy / terms answers on one page (`/#help`).
+- **Dashboard** (`/dashboard`) — Discord sign-in, server overview, role-safety
+  review of every role the bot created, and a diagnostics playground that calls the
+  server's rule engine.
+- **Per-bot legal documents** (`/apps/{slug}/privacy`, `/apps/{slug}/terms`) —
+  the binding English documents each Discord application points at.
+- **JSON API** (`/api/*`) — health, the bot catalogue, the Discord OAuth flow and
+  the session-protected admin endpoints.
+- **Booster Role bot** (`discord:gateway`) — the `/booster-role` slash command
+  (`claim`, `rename`, `recolor`, `icon`, `delete`, `admin-delete`, `privacy`,
+  `mydata`), boost greetings, boost-loss cleanup and a periodic sweep.
 
-Bagian teknis di bawah ini menjelaskan bot Booster Role, bot pertama di koleksi
-ini.
+## Stack
 
-## Tech stack
+| Piece | Choice |
+| --- | --- |
+| Framework | `laravel-rust` 0.4 (routing, config, middleware, migrations, console, testing) |
+| Discord gateway | `serenity` 0.12; role and command REST calls go through the framework HTTP client |
+| Database | PostgreSQL; `booster_roles` stores the member's Discord id encrypted (AES-256-GCM, per-guild HMAC blind index) |
+| Frontend | Inertia + React 19 + Tailwind CSS v4, built by Vite (`vite-plus`) |
+| Deployment | Release binary + built assets in a tarball, plain systemd units, Caddy in front |
 
-- Node.js 24 + TypeScript
-- discord.js
-- PostgreSQL via Drizzle ORM
-- Node.js test runner (`node:test`) dengan `expect`
-- pnpm + Moonrepo workspace dengan web React berbasis TanStack Router,
-  TanStack Query, Vite, dan Tailwind CSS v4
+## Layout
 
-## Booster Role bot
+```text
+src/
+  app.rs                 Application::configure(): routes, middleware, migrations
+  config/                Typed settings (Discord, Booster, Web, CORS, database)
+  routes/                web.rs (Inertia pages), api.rs (/api/*)
+  http/handlers/         health, public, auth (OAuth + session), admin, pages
+  http/middleware/       Inertia shared props
+  domain/                Pure rules: role guards, boost eligibility, verification
+  services/              Field cipher, store, role service, cleanup, backfill,
+                         OAuth, guild overview, managed roles, session, catalogue
+  discord/               Serenity gateway, slash command, interactions, role REST
+  console/               `discord:gateway`, `booster-role:encrypt-user-ids`
+  models/                Row types (`booster_roles` has no single-column key)
+  testing.rs             Test harness defaults
+database/migrations/     `booster_roles` (+ framework sessions table)
+resources/js/            Inertia app: pages, layouts, components, legal, i18n
+resources/css/app.css    Tailwind v4 entry + design tokens
+resources/views/app.html Inertia root view (pre-paint theme/locale script)
+deploy/                  booster-role.service, dcbot-web.service
+scripts/                 deploy-direct.sh (artifact deploy), bump-version.mjs
+tests/                   Unit, feature (Inertia + API), store/backfill tests, fixtures
+```
 
-### Prasyarat
+## Requirements
 
-- Node.js 24 dan pnpm terinstall
-- Bot Discord dengan token dari Developer Portal
-- Test guild/server Discord
-- Bot punya permission `Manage Roles`
-- Posisi role bot harus lebih tinggi dari role custom yang akan dibuat
+- Rust (stable; `rust-version = 1.99` in `Cargo.toml`)
+- Node 24 and npm (frontend build only)
+- PostgreSQL (14+; CI uses 18)
 
-### Setup
+## Local development
 
 ```bash
-pnpm install
 cp .env.example .env
+# fill DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET / DISCORD_GUILD_ID / DISCORD_TOKEN,
+# SESSION_SECRET (any long random string), APP_KEY (`cargo run -- key:generate`) and
+# BOOSTER_ENCRYPTION_KEY; DATABASE_URL points at a local Postgres
+
+cargo run -- migrate --force
+npm install
+npm run dev        # cargo run (HTTP on :4025) + Vite dev server together
 ```
 
-Isi `.env`:
-
-```env
-DISCORD_TOKEN=token_bot_discord
-DISCORD_CLIENT_ID=client_id_aplikasi_discord
-DISCORD_GUILD_ID=id_server_discord
-DATABASE_URL=postgresql://asephs:***@100.121.180.82:6432/boost
-BOOSTER_ROLE_ANCHOR_ROLE_ID=id_role_pembatas_opsional
-BOOSTER_ELIGIBILITY_ROLE_ID=1206431347925852162
-LOG_LEVEL=info
-```
-
-`BOOSTER_ROLE_ANCHOR_ROLE_ID` dipakai sebagai batas posisi role. Role booster custom harus berada di bawah role ini agar tetap kosmetik dan tidak menyentuh role staff/admin.
-
-### Database
-
-Generate dan jalankan migration setelah schema siap:
+Other useful commands:
 
 ```bash
-pnpm run db:generate
-pnpm run db:migrate
+cargo run -- route:list                     # every HTTP route
+cargo run -- discord:gateway               # run the bot (needs Discord + DB)
+cargo run -- booster-role:encrypt-user-ids # idempotent encryption backfill
+cargo run -- migrate --force
+npm run types:check
+npm run build
+npm run check / npm run check:fix           # Vite Plus lint + format
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
 ```
 
-Pastikan `DATABASE_URL` mengarah ke database PostgreSQL external (pool PgBouncer imrnes `100.121.180.82:6432`) sebelum menjalankan migration.
-
-### Menjalankan bot
+Tests need a database (`DATABASE_URL`), because the store, backfill and admin
+tests run against Postgres:
 
 ```bash
-pnpm run dev
+DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/laravel cargo test --locked
 ```
 
-## Web app (landing page + dashboard)
+## Configuration
 
-Workspace ini menyediakan web platform React untuk landing page publik, katalog
-bot, public server lookup, dan dashboard admin server. Routing memakai TanStack
-Router, data fetching/cache memakai TanStack Query, dan style pipeline
-menggunakan Tailwind CSS v4 melalui Vite.
+All variables are documented in `.env.example`. The important ones:
 
-Dashboard login memakai **Discord OAuth** (`identify guilds`). Session hanya
-diberikan kalau akun itu punya izin Administrator/Manage Server di guild
-`DISCORD_GUILD_ID`; cookie session ditandatangani HMAC dan HttpOnly. Data
-overview diambil live: nama/member/booster dari Discord, jumlah managed role dari
-tabel `booster_roles`.
+| Variable | Used by | Meaning |
+| --- | --- | --- |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID` | web + bot | Discord application credentials; the single guild the bot serves and the dashboard authorizes for |
+| `DISCORD_TOKEN` | web + bot | Bot token: command registration, guild/role/member reads, role writes |
+| `SESSION_SECRET` | web | HMAC key for the stateless `dcbot_session` cookie (7 days) and the OAuth state cookie (10 minutes) |
+| `PUBLIC_BASE_URL` | web | Public origin; the OAuth redirect URI is `<base>/api/auth/discord/callback` |
+| `APP_KEY` | web | Framework cookie/session encryption key |
+| `SERVER_PORT` | web | Listen port (default `4025`; legacy `PORT` is honoured when unset) |
+| `DATABASE_URL` | web + bot | Postgres connection |
+| `BOOSTER_ENCRYPTION_KEY` | bot; optional web | Encrypts stored Discord user ids; when the web process has it, the role-safety panel can decrypt ids to check boost eligibility |
+| `BOOSTER_ELIGIBILITY_ROLE_ID` | bot | Role that marks a booster (default `1206431347925852162`) |
+| `BOOSTER_ROLE_ANCHOR_ROLE_ID` | bot | Optional ceiling for created roles (default: the bot's highest role) |
+| `BOOSTER_GREETING_CHANNEL_ID` | bot | Channel for the boost greeting (absent = no greeting) |
+| `BOOST_CLEANUP_INTERVAL_MS` | bot | Cleanup sweep interval (default `300000`) |
+| `BOOSTER_RETENTION_DAYS` | bot | Retention window, capped at 30 days (default `29`) |
+| `BOOSTER_PRIVACY_URL`, `BOOSTER_TERMS_URL`, `BOOSTER_CONTACT_EMAIL` | bot | Shown by `/booster-role privacy` and `mydata` |
 
-Kontrak verifikasi dan tenant dibagikan melalui `packages/contracts`, sehingga
-aturan yang dipakai web tidak dibuat ulang secara terpisah dari bot. Dashboard
-menjalankan panel **role safety** yang memanggil `verifyBoosterRole` dari paket
-itu, jadi hasil di web selalu sama dengan aturan yang dipakai bot.
+The legacy variable names are unchanged, so the existing Bitwarden secret sets keep
+working. Two notes for the web secret set (`dcbot-web`):
 
-```bash
-pnpm run web:dev
-pnpm run web:build
-pnpm run api:dev
-```
+- add `APP_KEY` (`cargo run -- key:generate` writes a `base64:` key; 32 bytes
+  decoded) — the framework needs it to encrypt its own session cookie on web routes;
+- add `BOOSTER_ENCRYPTION_KEY` if the role-safety panel should report boost
+  eligibility. Without it the panel keeps the legacy behaviour: the stored id is
+  ciphertext, so the member lookup cannot run and eligibility is reported as failed.
 
-API client memakai base URL same-origin secara default, jadi production tidak
-butuh build-time URL: Caddy menyajikan SPA dan mem-proxy `/api` ke service yang
-sama. Di dev, Vite mem-proxy `/api` ke `http://127.0.0.1:8787`; isi
-`VITE_API_URL` kalau API berjalan di port lain.
+## HTTP surface
 
-### Production
+| Method | Path | Auth | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/health` | — | `{"ok":true,"service":"booster-role-api"}` |
+| GET | `/api/public/bots` | — | `{"bots":[…]}` catalogue |
+| GET | `/api/auth/discord` | — | 302 to Discord, sets `dcbot_oauth_state` (600 s) |
+| GET | `/api/auth/discord/callback` | state cookie | 302 to `/dashboard` (or `?auth=state|denied|error`), sets `dcbot_session` |
+| GET | `/api/auth/session` | cookie | 200 `{user, expiresAt}` / 401 `{"error":"Not signed in"}` |
+| POST | `/api/auth/logout` | — | 204, clears the session cookie |
+| GET | `/api/admin/overview` | cookie | 200 `{overview, user}` / 401 / 502 / 503 |
+| GET | `/api/admin/roles` | cookie | 200 `{reviews, user}` / 401 / 502 / 503 |
+| POST | `/api/admin/diagnostics` | cookie | 200 `VerificationResult` (additive; used by the dashboard playground) |
+| GET | `/up` | — | framework health route |
 
-- URL: <https://dcbot.asepharyana.my.id>
-- Redirect URI OAuth yang harus terdaftar di Discord Developer Portal:
-  `https://dcbot.asepharyana.my.id/api/auth/discord/callback`
-- Secret set `dcbot_web_*` di BWS: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`,
-  `DISCORD_GUILD_ID`, `DISCORD_TOKEN`, `DATABASE_URL`, `PUBLIC_BASE_URL`,
-  `SESSION_SECRET` (dibaca lewat `bws-exec dcbot-web`)
-- Static SPA: `/opt/booster-role/current/apps/web/dist` (dilayani Caddy)
-- API: unit `dcbot-web` di `127.0.0.1:4025`, route `/api/*` lewat Caddy
-- Rute Caddy adalah source of truth di repo `MythEclipse/infra`
-  (`infra/caddy/Caddyfile.prod`)
+Pages: `/`, `/dashboard`, `/apps/{slug}/privacy`, `/apps/{slug}/terms`; `/support`,
+`/privacy` and `/terms` redirect to `/#help`; anything else renders the 404 page.
 
-### Discord app directory / verification
+## The bot
 
-Link yang dipakai saat mengisi form verifikasi Discord (satu pasang URL per bot,
-bukan per situs):
+`discord:gateway` (see `src/discord/`) starts with the same sequence the TypeScript
+bot used:
 
-| Field | URL |
-|---|---|
-| Privacy policy (Booster Role) | <https://dcbot.asepharyana.my.id/apps/booster-role/privacy> |
-| Terms of service (Booster Role) | <https://dcbot.asepharyana.my.id/apps/booster-role/terms> |
-| Privacy policy (Nous / GMW) | <https://dcbot.asepharyana.my.id/apps/gmw/privacy> |
-| Terms of service (Nous / GMW) | <https://dcbot.asepharyana.my.id/apps/gmw/terms> |
-| Support | <https://dcbot.asepharyana.my.id/support> |
-| Install link (Booster Role) | `https://discord.com/oauth2/authorize?client_id=1504869409687076864&permissions=268435456&integration_type=0&scope=bot+applications.commands` |
-| Install link (Nous / GMW) | `https://discord.com/oauth2/authorize?client_id=1581172491869757542&permissions=134292480&integration_type=0&scope=bot` |
+1. encrypt any plaintext stored user ids and fill the blind index (idempotent, retried
+   on transient network errors, 5 attempts with backoff);
+2. register `/booster-role` in `DISCORD_GUILD_ID` (bulk overwrite of the guild's
+   command list, retried);
+3. connect the gateway with `Guilds` + `GuildMembers` intents, retrying a fresh client
+   on transient network failures;
+4. on ready: start the cleanup sweep (immediate first run, then every
+   `BOOST_CLEANUP_INTERVAL_MS`), remove roles for members who lost the eligibility
+   role, greet members who gained it.
 
-`permissions=268435456` adalah **Manage Roles** saja (Booster Role).
-`permissions=134292480` adalah **View Channels**, **Read Message History**, **Manage Messages**, dan **Manage Nicknames** (Nous / GMW).
+A fatal boot error exits non-zero so systemd restarts the unit. An error inside an
+event or command handler is logged and never tears the gateway down.
 
-#### Cara Verifikasi Discord & Pengajuan Privileged Intents (Nous / GMW)
+### Data the bot stores
 
-1. **General Information** (Discord Developer Portal → *General Information*):
-   - **Terms of Service URL**: `https://dcbot.asepharyana.my.id/apps/gmw/terms`
-   - **Privacy Policy URL**: `https://dcbot.asepharyana.my.id/apps/gmw/privacy`
-   - **App Description**: `Automated AI moderation bot that monitors non-NSFW channels for rule violations, split-message bypasses, and offensive nicknames.`
-2. **Privileged Gateway Intents** (Discord Developer Portal → *Bot → Privileged Gateway Intents*):
-   - **Message Content Intent** (`YES`):
-     > *Justification*: Nous (GMW) provides real-time automated AI content moderation for Discord servers. It requires `MESSAGE_CONTENT` to inspect message text, edits, embeds, stickers, and attachment metadata in monitored non-NSFW channels so it can detect hate speech, harassment, scams/phishing, gambling promotions, and multi-message/split-message evasion attempts, and automatically delete violating messages. Data is retained for 30 days for moderation audit logs; only anonymized, PII-scrubbed moderation examples may be used to fine-tune our private internal moderation classifier, and data is never sold or used for ads or public/general-purpose AI training.
-   - **Server Members Intent** (`YES`):
-     > *Justification*: Nous (GMW) requires `GUILD_MEMBERS` to read member display names/nicknames and role IDs in order to detect offensive nicknames, respect configured staff exempt roles, and automatically reset violating nicknames.
-   - **Presence Intent** (`NO`): Tetap nonaktif.
-3. **OAuth2 & Role Hierarchy**:
-   - Gunakan install link dengan `permissions=134292480` (`scope=bot`).
-   - Pastikan posisi role **Nous** di *Server Settings → Roles* berada **di atas** role member biasa agar `Manage Nicknames` tidak terkena `50013 Missing Permissions`.
-4. **Checklist Sebelum Submit Verifikasi**:
-   - Pastikan `https://dcbot.asepharyana.my.id/apps/gmw/privacy` dan `/apps/gmw/terms` dapat diakses publik (`200 OK`).
-   - Pastikan dashboard `https://gmw.asepharyana.my.id` aktif dan bot `Nous` online di server target.
+`booster_roles` holds one row per bot-created role: the guild id, the member's
+Discord id encrypted with AES-256-GCM (`v1:<iv>:<tag>:<ciphertext>`, base64, the guild
+id bound as AAD), an HMAC-SHA256 blind index of `"{guild_id}:{user_id}"` used for
+lookups, the role id, name, colours, icon URL, and millisecond timestamps. Rows
+written by the TypeScript bot decrypt unchanged (the key derivation — scrypt with the
+fixed salt `mytheclipse.booster-role.user-id`, N=16384, r=8, p=1 — and the format are
+identical, and a fixture in `tests/fixtures/ciphertext-v1.json` proves it).
 
-Halaman legal disimpan di `apps/web/src/legal/`: satu modul konten per bot plus
-satu entri di `legal/index.ts`. Route-nya `/apps/$slug/privacy` dan
-`/apps/$slug/terms`, jadi menambah bot baru cukup menambah modul + entri registry
-(tanpa route baru). `/privacy` dan `/terms` adalah index koleksi yang menautkan
-tiap bot. Kontak publik ada di satu konstanta (`legal/types.ts`).
+## Deploy
 
-Intent yang diminta bot hanya `Guilds` + `Server Members`; **Presence** dan
-**Message Content** sengaja tidak diminta. Kalau suatu saat intent baru dipakai,
-update dulu tabel intent di modul legal bot tersebut — halaman itu yang dibaca
-reviewer Discord sebagai rujukan pemakaian data.
+`main` deploys from GitHub Actions:
 
-`scripts/deploy-direct.sh` membangun SPA di dalam release dir, lalu men-swap
-`current` sehingga kode dan aset statis berganti (dan rollback) bersamaan. Wrapper
-`deploy/bin/booster-role` dan unit `deploy/dcbot-web.service` ikut di-install dari
-release yang sedang di-deploy karena keduanya terikat ke layout workspace.
+1. `test`: Postgres service, `npm ci`, `npm run types:check`, `npm run build`,
+   `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`,
+   `cargo test --locked`.
+2. `build-and-deploy`: builds the release binary and the frontend, packages
+   `booster-role-release.tar.gz` (binary, `public/build`, `resources/views`,
+   `database/migrations`, `deploy/*.service`), copies it plus
+   `scripts/deploy-direct.sh` to the VPS and runs the script.
+3. `scripts/deploy-direct.sh` unpacks into `/opt/booster-role/releases/<sha>`, checks
+   the tree, installs `deploy/booster-role.service` and `deploy/dcbot-web.service`, runs
+   `migrate --force`, swaps `/opt/booster-role/current`, restarts both units, waits for
+   the bot unit to hold steady and for `/api/health` + `/up` on `127.0.0.1:4025`, rolls
+   back on failure, and prunes old releases (`KEEP_RELEASES=5`).
+4. The workflow then verifies the public site: `/`, `/dashboard`, a legal page and
+   `/api/public/bots`.
 
-## Multi-tenant platform
+Two units run the same binary from the same release tree:
 
-The workspace now contains:
+- `booster-role` → `booster-role discord:gateway`, reading the `booster-role` secret
+  set;
+- `dcbot-web` → `booster-role` (the framework HTTP server), reading the `dcbot-web`
+  secret set, listening on `127.0.0.1:4025`.
 
-- `apps/api` - Hono backend with tenant-scoped public and admin endpoints.
-- `apps/web` - public landing page and server-admin dashboard.
-- `packages/contracts` - shared verification and tenant types.
-- `apps/booster-role` - Discord worker that remains isolated from other tenants.
-- Moonrepo configuration lives in `.moon/workspace.yml` and each workspace
-  package's `moon.yml`; use `moon run :typecheck` for task orchestration.
+Caddy (in the `asepharyana/infra` repository) proxies `dcbot.asepharyana.my.id` to
+`127.0.0.1:4025` — the app serves both the pages and `/api/*`.
 
-Run the API and web in separate terminals:
+The `Dockerfile` builds the same artifact into an image (the default command runs
+`migrate --force` then `discord:gateway`; pass `serve` for the dashboard).
 
-```bash
-pnpm run api:dev
-pnpm run web:dev
-```
+## Deliberate differences from the TypeScript version
 
-The dashboard authenticates with Discord OAuth and only opens for accounts that
-can manage the configured guild. The public server lookup still reads the demo
-store in `apps/api/src/tenantStore.ts`; the dashboard does not use it.
+- **Session/auth**: unchanged — the same stateless HMAC `dcbot_session` cookie,
+  `dcbot_oauth_state` state cookie, Discord OAuth URLs and callback path.
+- **Framework session cookie**: the framework now starts its own session on web
+  routes (`laravel_session`, `SESSION_DRIVER=database`, table `sessions`). It is not
+  used for authentication; `dcbot_session` is.
+- **CORS preflight**: `OPTIONS /api/*` answers 200 with the same `Access-Control-*`
+  headers Hono sent (Hono used 204).
+- **Cleanup of unreadable rows**: the legacy sweep tried to delete such a row by the
+  empty user id, whose hash matches nothing, so the row survived every sweep. The
+  sweep now deletes by `role_id` (`delete_by_role_id`) after removing the Discord
+  role.
+- **Role-safety eligibility**: the legacy API sent the stored (encrypted) user id to
+  Discord's member endpoint, so eligibility always came back false. When
+  `BOOSTER_ENCRYPTION_KEY` is present the web process now decrypts the id before the
+  lookup.
+- **Dashboard data loading**: the pages receive their data as Inertia props instead
+  of fetching it from the browser; retry is a full Inertia reload.
+- **Diagnostics playground**: the rules live only in Rust (`domain/verification.rs`);
+  the playground posts to `/api/admin/diagnostics` instead of running a second
+  TypeScript copy.
 
-Saat startup, bot otomatis register slash command ke guild dari `DISCORD_GUILD_ID`, lalu menangani interaction command. Pastikan bot di-invite dengan scope `applications.commands`.
+## Legal
 
-## Testing
+- Booster Role privacy: `/apps/booster-role/privacy` · terms: `/apps/booster-role/terms`
+- Nous (GMW) privacy: `/apps/gmw/privacy` · terms: `/apps/gmw/terms`
 
-```bash
-pnpm test
-pnpm --filter @mytheclipse/booster-role test src/domain/roleGuards.test.ts
-pnpm run typecheck
-pnpm run typecheck:all
-pnpm run lint
-```
-
-## Keamanan role (Booster Role)
-
-Bot ini dirancang supaya aman dari abuse:
-
-- User tidak bisa claim role Discord yang sudah ada.
-- Claim selalu membuat role baru yang dikelola bot.
-- Rename, recolor, dan delete hanya berlaku untuk role yang tercatat di database sebagai milik user tersebut.
-- Role custom dibuat dengan permission kosong.
-- Icon/logo role opsional hanya bisa dipasang ke role bot-managed milik user tersebut.
-- Attachment icon harus berupa image dan dibatasi ukuran agar tidak disalahgunakan.
-- Permission berbahaya seperti `Administrator`, `ManageRoles`, `ManageChannels`, `BanMembers`, `KickMembers`, `MentionEveryone`, `ManageGuild`, dan `ManageWebhooks` ditolak.
-- Jika user tidak punya role booster eligibility dari `BOOSTER_ELIGIBILITY_ROLE_ID`, claim ditolak.
-
-## Slash command target (Booster Role)
-
-Command utama yang disiapkan:
-
-- `/booster-role claim name color icon` - claim role custom baru, dengan icon opsional.
-- `/booster-role rename name` - rename role milik sendiri.
-- `/booster-role recolor color` - ubah warna role milik sendiri.
-- `/booster-role icon image` - pasang atau ganti logo/icon role milik sendiri.
-- `/booster-role delete` - hapus role milik sendiri.
-- `/booster-role admin-delete user` - admin dengan permission `Administrator` bisa hapus role custom user lain. User target bisa claim lagi jika masih eligible.
-
-## Catatan eligibility boost (Booster Role)
-
-Untuk sekarang, user eligible jika punya role dari `BOOSTER_ELIGIBILITY_ROLE_ID`. Jika role ini hilang dari user, role bot-managed miliknya akan dihapus lewat event `guildMemberUpdate`.
-
-## Releases and container images
-
-Every push to `main` is analysed by [semantic-release](https://semantic-release.gitbook.io/).
-The commit prefix decides the version bump — nobody types a version number:
-
-| Commit | Result |
-|---|---|
-| `feat(scope): …` | minor bump |
-| `fix(scope): …` | patch bump |
-| `BREAKING CHANGE:` in the footer | major bump |
-| `chore`, `ci`, `docs`, `refactor`, `test`, `build` | patch bump, or no release at all |
-
-A release publishes a tag, a GitHub Release and the changelog. The same workflow
-then builds and pushes one container image per service to GHCR at exactly that
-version, so an image tag always matches a git tag:
-
-This repo publishes 1 image(s):
-
-| Package | Image |
-|---|---|
-| `booster-role` | `ghcr.io/mytheclipse/booster-role:<version>` |
-
-
-Pull one without touching the registry UI:
-
-```bash
-docker pull ghcr.io/mytheclipse/<service>:<version>
-```
-
-### Adding or removing an image
-
-Do not edit `.github/workflows/release.yml` to change which images are built.
-The list lives in `.github/docker-images.json`:
-
-```json
-{ "images": [
-  { "package": "<service>", "context": ".", "file": "Dockerfile" }
-] }
-```
-
-- `package` becomes the GHCR path component, so it must be lowercase
-  `[a-z0-9._-]`. It does not have to match the repo name.
-- `context` is the build context directory, `file` the Dockerfile within it.
-- `build_args` is an object of `KEY=value` pairs; the pipeline flattens it before
-  the matrix, so both the object and a pre-joined `"A=1\nB=2"` string work.
-- `"enabled": false` keeps an entry documented but skips building it. **An empty
-  or fully disabled list fails the run** rather than publishing nothing.
-
-Every enabled entry must have a `Dockerfile` **and** a `.dockerignore` in its
-context, and both must be tracked by git — CI cannot see an untracked file, and a
-missing `.dockerignore` silently ships `node_modules/` and `.git` inside the image.
-
-`latest` tracks the newest stable release. Prereleases (`1.2.0-rc.1`) are
-tagged but never promote `latest`.
-
-### If a release fails
-
-Check the run, then fix forward with a normal commit — do not re-tag by hand:
-
-```bash
-gh run list --workflow=release.yml --limit 5
-gh run view <run-id> --log-failed
-```
-
-A run that only built images and published no tag is normal for a `chore` push:
-there was nothing to release, so no version was derived and no image was tagged.
+Questions: superaseph@gmail.com.
