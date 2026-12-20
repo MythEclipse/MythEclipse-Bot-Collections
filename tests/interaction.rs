@@ -3,7 +3,7 @@ mod common;
 use std::sync::Arc;
 
 use app::discord::interaction::{AttachmentInput, InteractionOptions, InteractionRequest, handle_interaction};
-use app::services::booster_role_service::{BoosterRoleService, ServiceOptions};
+use app::services::booster_role_service::{BoosterRoleService, RoleEdit, ServiceOptions};
 use app::services::booster_role_store::BoosterRoleRecord;
 use app::services::disclosure::DisclosureLinks;
 use common::{FakeResponder, FakeRoleRepository, MemoryStore, ReplyCall::*};
@@ -223,6 +223,92 @@ async fn icon_requires_an_image() {
     assert_eq!(
         harness.responder.calls(),
         vec![Defer, EditReply("Role icon image is required".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn claim_accepts_a_valid_image_attachment() {
+    let harness = Harness::new();
+    let mut request = request("claim");
+    request.options.name = Some("My Booster Role".to_owned());
+    request.options.attachment = Some(AttachmentInput {
+        content_type: Some("image/png".to_owned()),
+        size: 100,
+        url: "https://cdn.example/icon.png".to_owned(),
+    });
+
+    harness.run(&request).await;
+
+    assert_eq!(
+        harness.responder.calls(),
+        vec![Defer, EditReply("Booster role created: <@&role-1>".to_owned())]
+    );
+    assert_eq!(
+        harness.repo.updated(),
+        vec![(
+            "role-1".to_owned(),
+            RoleEdit::Icon("https://cdn.example/icon.png".to_owned())
+        )]
+    );
+    assert_eq!(
+        harness.store.get(GUILD, USER).unwrap().icon.as_deref(),
+        Some("https://cdn.example/icon.png")
+    );
+}
+
+#[tokio::test]
+async fn claim_rejects_a_non_image_attachment() {
+    let harness = Harness::new();
+    let mut request = request("claim");
+    request.options.name = Some("My Booster Role".to_owned());
+    request.options.attachment = Some(AttachmentInput {
+        content_type: Some("text/plain".to_owned()),
+        size: 100,
+        url: "https://cdn.example/icon.txt".to_owned(),
+    });
+
+    harness.run(&request).await;
+
+    assert_eq!(
+        harness.responder.calls(),
+        vec![Defer, EditReply("Role icon must be an image".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn claim_rejects_an_empty_attachment() {
+    let harness = Harness::new();
+    let mut request = request("claim");
+    request.options.name = Some("My Booster Role".to_owned());
+    request.options.attachment = Some(AttachmentInput {
+        content_type: Some("image/png".to_owned()),
+        size: 0,
+        url: "https://cdn.example/empty.png".to_owned(),
+    });
+
+    harness.run(&request).await;
+
+    assert_eq!(
+        harness.responder.calls(),
+        vec![Defer, EditReply("Role icon is empty".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn icon_rejects_an_empty_attachment() {
+    let harness = Harness::new().with_record();
+    let mut request = request("icon");
+    request.options.attachment = Some(AttachmentInput {
+        content_type: Some("image/png".to_owned()),
+        size: 0,
+        url: "https://cdn.example/empty.png".to_owned(),
+    });
+
+    harness.run(&request).await;
+
+    assert_eq!(
+        harness.responder.calls(),
+        vec![Defer, EditReply("Role icon is empty".to_owned())]
     );
 }
 

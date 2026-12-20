@@ -310,7 +310,9 @@ impl<S: BoosterRoleStore, R: RoleRepository> BoosterRoleService<S, R> {
         if !icon.content_type.starts_with("image/") {
             return Err(BoosterRoleError::validation("Role icon must be an image"));
         }
-
+        if icon.size == 0 {
+            return Err(BoosterRoleError::validation("Role icon is empty"));
+        }
         if icon.size > self.options.max_icon_bytes {
             return Err(BoosterRoleError::validation("Role icon is too large"));
         }

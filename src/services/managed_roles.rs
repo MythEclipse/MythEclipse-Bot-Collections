@@ -48,6 +48,27 @@ pub struct ManagedRoleReviews {
 pub trait BoostingLookup: Send + Sync {
     fn is_boosting(&self, guild_id: &str, user_id: &str)
     -> impl Future<Output = Result<bool, BoosterRoleError>> + Send;
+
+    /// Returns the members of `guild_id` that are currently boosting, in a
+    /// single lookup where possible. The default implementation probes each
+    /// user individually; overrides can batch with `GET /guilds/{guild}/members`
+    /// to stay within Discord's per-route rate limits.
+    fn boosting_users(
+        &self,
+        guild_id: &str,
+        users: &[String],
+    ) -> impl Future<Output = Result<HashSet<String>, BoosterRoleError>> + Send {
+        let users = users.to_vec();
+        async move {
+            let mut boosting = HashSet::new();
+            for user in users {
+                if self.is_boosting(guild_id, &user).await? {
+                    boosting.insert(user);
+                }
+            }
+            Ok(boosting)
+        }
+    }
 }
 
 /// The roles the bot created, judged by the same contract the bot enforces.
@@ -58,13 +79,18 @@ pub async fn load_managed_role_reviews<B: BoostingLookup>(
     boosting: &B,
     fetched_at: String,
 ) -> ManagedRoleReviews {
+    let user_ids: Vec<String> = stored.iter().map(|row| row.user_id.clone()).collect();
+    // One batched member lookup instead of one Discord request per stored role,
+    // so a server with many booster roles stays within Discord's per-route rate
+    // limits. A failed lookup reports every role as not boosting rather than
+    // hiding the roles.
+    let eligible_users = boosting.boosting_users(guild_id, &user_ids).await.unwrap_or_default();
+
     let mut roles = Vec::with_capacity(stored.len());
 
     for row in stored {
         let role = snapshot.roles.iter().find(|candidate| candidate.id == row.role_id);
-        // A member lookup that fails must not hide the role: report it as not
-        // boosting, which is the state the bot would act on anyway.
-        let eligible = boosting.is_boosting(guild_id, &row.user_id).await.unwrap_or(false);
+        let eligible = eligible_users.contains(&row.user_id);
 
         let result = verify_booster_role(&VerificationInput {
             guild_id: guild_id.to_owned(),
@@ -195,6 +221,43 @@ impl BoostingLookup for DiscordBoostingLookup {
             let member: MemberPayload = get_json(&bot_token, &path).await.map_err(BoosterRoleError::internal)?;
 
             Ok(member.premium_since.is_some())
+        }
+    }
+
+    /// Looks up every member of the guild in a single `GET /guilds/{guild}/members`
+    /// request instead of one request per stored role, then reports which of the
+    /// requested users are boosting.
+    fn boosting_users(
+        &self,
+        guild_id: &str,
+        _users: &[String],
+    ) -> impl Future<Output = Result<HashSet<String>, BoosterRoleError>> + Send {
+        let bot_token = self.bot_token.clone();
+        let guild_id = guild_id.to_owned();
+
+        async move {
+            #[derive(Deserialize)]
+            struct UserPayload {
+                id: String,
+            }
+
+            #[derive(Deserialize)]
+            struct MemberPayload {
+                user: UserPayload,
+                premium_since: Option<String>,
+            }
+
+            let members: Vec<MemberPayload> = get_json(&bot_token, &format!("/guilds/{guild_id}/members?limit=1000"))
+                .await
+                .map_err(BoosterRoleError::internal)?;
+
+            let boosting: HashSet<String> = members
+                .into_iter()
+                .filter(|member| member.premium_since.is_some())
+                .map(|member| member.user.id)
+                .collect();
+
+            Ok(boosting)
         }
     }
 }

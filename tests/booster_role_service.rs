@@ -185,6 +185,19 @@ async fn claim_validates_the_icon_type_and_size() {
         .await
         .unwrap_err();
     assert_eq!(too_large.user_message(), "Role icon is too large");
+
+    let empty = service
+        .claim_role(ClaimRole {
+            icon: Some(RoleIcon {
+                content_type: "image/png".to_owned(),
+                size: 0,
+                data_uri: "https://cdn.example/empty.png".to_owned(),
+            }),
+            ..claim("My Booster Role")
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(empty.user_message(), "Role icon is empty");
 }
 
 #[tokio::test]

@@ -222,18 +222,6 @@ as_root systemctl daemon-reload
 as_root systemctl enable "$UNIT" "$WEB_UNIT" >/dev/null 2>&1 || log "WARNING: could not enable units"
 log "installed ${UNIT}.service and ${WEB_UNIT}.service"
 
-# ── 3b. migrate the database before the new code starts ────────────────────
-# The binary is run from inside the release dir so it finds .env and its
-# database/migrations. The deploy carries the dcbot-web secret set, which holds
-# DATABASE_URL and APP_KEY; the bot unit's own set is only visible to bws-exec.
-if [ "$SKIP_RESTART" != "1" ]; then
-  log "running database migrations from $RELEASE_DIR"
-  (
-    cd "$RELEASE_DIR"
-    APP_BASE_PATH="$RELEASE_DIR" bws-exec dcbot-web "$RELEASE_DIR/booster-role" migrate --force
-  ) || die "migrate failed — refusing to activate a release whose schema did not apply"
-fi
-
 # ── 4. activate ────────────────────────────────────────────────────────────
 log "activating $RELEASE_DIR"
 if [ -e "$PREV" ]; then
@@ -246,6 +234,18 @@ if ! as_root mv "$RELEASE_DIR" "$CURRENT"; then
 fi
 [ -x "$CURRENT/booster-role" ] || die "$CURRENT is not the release tree"
 ACTIVATED=1
+
+# ── 4b. migrate the database now that the new release is live ──────────────
+# The schema is migrated against the code now serving from $CURRENT, so the
+# old release never runs against a schema it did not expect. If the migration
+# fails we roll back instead of activating a release whose schema did not apply.
+if [ "$SKIP_RESTART" != "1" ]; then
+  log "running database migrations from $CURRENT"
+  (
+    cd "$CURRENT"
+    APP_BASE_PATH="$CURRENT" bws-exec dcbot-web "$CURRENT/booster-role" migrate --force
+  ) || die "migrate failed — refusing to activate a release whose schema did not apply"
+fi
 
 # ── 5. restart ─────────────────────────────────────────────────────────────
 if [ "$SKIP_RESTART" = "1" ]; then

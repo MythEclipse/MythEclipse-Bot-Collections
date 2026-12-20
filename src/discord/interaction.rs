@@ -136,7 +136,7 @@ where
                     name: parsed.name,
                     color: parsed.color,
                     color2: parsed.color2,
-                    icon: optional_icon(request.options.attachment.as_ref()),
+                    icon: optional_icon(request.options.attachment.as_ref())?,
                     is_boosting: request.is_boosting,
                 })
                 .await?;
@@ -304,20 +304,31 @@ fn require_administrator(is_administrator: bool) -> Result<(), BoosterRoleError>
 }
 
 fn require_icon(attachment: Option<&AttachmentInput>, _name: &str) -> Result<RoleIcon, BoosterRoleError> {
-    optional_icon(attachment).ok_or_else(|| BoosterRoleError::internal("Role icon image is required"))
+    optional_icon(attachment)?.ok_or_else(|| BoosterRoleError::internal("Role icon image is required"))
 }
 
-fn optional_icon(attachment: Option<&AttachmentInput>) -> Option<RoleIcon> {
-    let attachment = attachment?;
+/// Validates an optional attachment before it becomes a role icon. A missing
+/// attachment means "no icon"; an attachment that is not an image or is empty
+/// (for example a zero-byte file Discord labels `image/png`) is rejected
+/// instead of being stored as the role icon.
+fn optional_icon(attachment: Option<&AttachmentInput>) -> Result<Option<RoleIcon>, BoosterRoleError> {
+    let Some(attachment) = attachment else {
+        return Ok(None);
+    };
 
-    Some(RoleIcon {
-        content_type: attachment
-            .content_type
-            .clone()
-            .unwrap_or_else(|| "application/octet-stream".to_owned()),
+    let content_type = attachment.content_type.as_deref().unwrap_or("application/octet-stream");
+    if !content_type.starts_with("image/") {
+        return Err(BoosterRoleError::validation("Role icon must be an image"));
+    }
+    if attachment.size == 0 {
+        return Err(BoosterRoleError::validation("Role icon is empty"));
+    }
+
+    Ok(Some(RoleIcon {
+        content_type: content_type.to_owned(),
         size: attachment.size,
         data_uri: attachment.url.clone(),
-    })
+    }))
 }
 
 /// The record a `/booster-role mydata` reply would describe, exposed for tests.
