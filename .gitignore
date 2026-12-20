@@ -1,79 +1,21 @@
-# Dependencies and package-manager state
-node_modules/
-.pnpm-store/
-.npm/
-.yarn/
-
-# Environment and local secrets
-.env
-.env.*
-!.env.example
-!.env.*.example
-.dev.vars
-.dev.vars.*
-!.dev.vars.example
-
-# Build output and generated artifacts
-dist/
-build/
-out/
-.next/
-storybook-static/
-coverage/
-test-output/
-tmp/
-temp/
-out-tsc/
-*.tsbuildinfo
-*.map
-
-# Runtime logs and local databases
 *.log
-*.log.*
-*.sqlite
-*.sqlite3
-*.db
-error.log
-
-# Drizzle and Vite transient files
-drizzle-kit/
-vite.config.*.timestamp-*
-vitest.config.*.timestamp-*
-
-# Moonrepo and other build caches
-.moon/cache/
-.turbo/
-.cache/
-
-# IDEs and editors
-.idea/
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-.project
-.classpath
-.c9/
-*.launch
-.settings/
-*.sublime-workspace
-
-# Operating-system files
 .DS_Store
+.env
+.env.backup
+.env.production
+/.cargo/config.local.toml
+/.codex
+/.cursor/
+/.idea
+/.nova
+/.vite
+/.vscode
+/.zed
+/bootstrap/ssr
+/node_modules
+/public/build
+/public/hot
+/storage/framework/sessions/
+/target
 Thumbs.db
-*.swp
-*.swo
-
-# Tool-specific local state
-.claude/
-**/.codegraph/
-**/vendor/
-
-# Generated documentation and local workflow state
-docs/dependency-map.md
-docs/handoff-log.jsonl
-docs/observability.md
-docs/quality-gates.json
-docs/workflow-state.json
-docs/todo.md
+**/node_modules/**

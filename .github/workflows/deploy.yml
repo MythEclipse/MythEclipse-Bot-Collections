@@ -1,118 +1,176 @@
 name: Build & Deploy
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+    push:
+        branches: [main]
+    pull_request:
+    workflow_dispatch:
 
 concurrency:
-  group: mytheclipse-deploy
-  cancel-in-progress: false
+    group: mytheclipse-deploy
+    cancel-in-progress: false
 
 permissions:
-  contents: read
+    contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-
-      # version comes from packageManager in package.json (pnpm@10.33.2)
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install deps
-        run: pnpm install --frozen-lockfile
-
-      - name: Typecheck
-        run: pnpm run typecheck:all
-
-      - name: Test
-        run: pnpm test
-
-      - name: Build web verification app
-        run: pnpm run web:build
-
-  build-and-deploy:
-    needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: orangevps
-
-    steps:
-      # Checkout is required: the source tarball and the deploy script are both
-      # shipped from THIS checkout, never from the payload live on the VPS.
-      - uses: actions/checkout@v7
-
-      - name: Setup SSH
+    test:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        services:
+            postgres:
+                image: postgres:18
+                env:
+                    POSTGRES_USER: postgres
+                    POSTGRES_DB: laravel
+                    # CI-only service container: trust auth needs no password to hardcode.
+                    POSTGRES_HOST_AUTH_METHOD: trust
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U postgres -d laravel"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-        run: |
-          set -eu
-          mkdir -p ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
-          sed -i 's/\r$//' ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keygen -y -f ~/.ssh/id_ed25519 >/dev/null 2>&1 || { echo "SSH key invalid"; exit 1; }
-          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
-          echo "SSH key OK for ${VPS_HOST}"
+            DATABASE_URL: postgres://postgres@127.0.0.1:5432/laravel
+        steps:
+            - uses: actions/checkout@v7
 
-      - name: Ship source + deploy script to VPS
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-        run: |
-          set -eu
-          # Exactly the tree the job above typechecked and tested.
-          tar --exclude='./.git' --exclude='./node_modules' --exclude='./.env' \
-              -czf /tmp/mytheclipse-src.tgz .
-          ls -lh /tmp/mytheclipse-src.tgz
-          scp -o BatchMode=yes /tmp/mytheclipse-src.tgz \
-              "$VPS_USER@$VPS_HOST:/tmp/mytheclipse-src.tgz"
-          scp -o BatchMode=yes scripts/deploy-direct.sh \
-              "$VPS_USER@$VPS_HOST:/tmp/mytheclipse-deploy.sh"
+            - name: Setup Node
+              uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
 
-      - name: Deploy to VPS
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          DEPLOY_SHA: ${{ github.sha }}
-        run: |
-          set -eu
-          ssh -o BatchMode=yes "$VPS_USER@$VPS_HOST" \
-            "bash /tmp/mytheclipse-deploy.sh '$DEPLOY_SHA' /tmp/mytheclipse-src.tgz"
+            - name: Setup Rust
+              uses: dtolnay/rust-toolchain@stable
+              with:
+                  components: rustfmt, clippy
 
-      # Read-only confirmation for the CI log: the bot has no inbound listener,
-      # so its health is systemd state + journal. dcbot-web does listen, so it
-      # is probed through its own health endpoint — and the public domain is
-      # checked separately below.
-      - name: Verify services on VPS
-        if: always()
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-        run: |
-          ssh -o BatchMode=yes "$VPS_USER@$VPS_HOST" \
-            'systemctl is-active booster-role; systemctl show booster-role -p NRestarts --value; journalctl -u booster-role -n 20 --no-pager'
-          ssh -o BatchMode=yes "$VPS_USER@$VPS_HOST" \
-            'systemctl is-active dcbot-web; curl -fsS -m 5 http://127.0.0.1:4025/api/health; echo; journalctl -u dcbot-web -n 20 --no-pager'
+            - uses: Swatinem/rust-cache@v2
 
-      # The domain is the deliverable, so it is asserted from outside the box:
-      # static landing page, a client-side route (proves the SPA fallback), and
-      # the API through Caddy.
-      - name: Verify the public site
-        if: always()
-        run: |
-          set -eu
-          curl -fsS -m 15 -o /dev/null -w 'landing %{http_code}\n' https://dcbot.asepharyana.my.id/
-          curl -fsS -m 15 -o /dev/null -w 'dashboard %{http_code}\n' https://dcbot.asepharyana.my.id/dashboard
-          curl -fsS -m 15 https://dcbot.asepharyana.my.id/api/public/bots | head -c 200; echo
+            - name: Install frontend dependencies
+              run: npm ci
+
+            - name: Typecheck frontend
+              run: npm run types:check
+
+            - name: Build frontend
+              run: npm run build
+
+            - name: Check formatting
+              run: cargo fmt --all -- --check
+
+            - name: Lint
+              run: cargo clippy --all-targets --locked -- -D warnings
+
+            - name: Test
+              run: cargo test --locked
+
+    build-and-deploy:
+        needs: test
+        if: github.event_name != 'pull_request'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        environment: orangevps
+
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Setup Node
+              uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - name: Setup Rust
+              uses: dtolnay/rust-toolchain@stable
+
+            - uses: Swatinem/rust-cache@v2
+
+            - name: Build frontend
+              run: |
+                  set -eu
+                  npm ci
+                  npm run build
+
+            - name: Build release binary
+              run: cargo build --release --locked
+
+            # The artifact carries everything the VPS needs and nothing it has to
+            # build: no Rust, no Node, no npm on the box. Only runtime files ship.
+            - name: Package release artifact
+              run: |
+                  set -eu
+                  rm -rf dist
+                  mkdir -p dist/public dist/resources dist/database
+                  cp target/release/booster-role dist/booster-role
+                  cp -r public/build dist/public/build
+                  cp -r resources/views dist/resources/views
+                  cp -r database/migrations dist/database/migrations
+                  cp -r deploy dist/deploy
+                  tar -czf booster-role-release.tar.gz -C dist .
+                  ls -lh booster-role-release.tar.gz
+
+            - name: Setup SSH
+              env:
+                  VPS_HOST: ${{ secrets.VPS_HOST }}
+                  VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+              run: |
+                  set -eu
+                  mkdir -p ~/.ssh
+                  printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+                  sed -i 's/\r$//' ~/.ssh/id_ed25519
+                  chmod 600 ~/.ssh/id_ed25519
+                  ssh-keygen -y -f ~/.ssh/id_ed25519 >/dev/null 2>&1 || { echo "SSH key invalid"; exit 1; }
+                  ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+                  echo "SSH key OK for ${VPS_HOST}"
+
+            - name: Ship artifact + deploy script to VPS
+              env:
+                  VPS_HOST: ${{ secrets.VPS_HOST }}
+                  VPS_USER: ${{ secrets.VPS_USER }}
+              run: |
+                  set -eu
+                  scp -o BatchMode=yes booster-role-release.tar.gz \
+                      "$VPS_USER@$VPS_HOST:/tmp/booster-role-release.tar.gz"
+                  scp -o BatchMode=yes scripts/deploy-direct.sh \
+                      "$VPS_USER@$VPS_HOST:/tmp/mytheclipse-deploy.sh"
+
+            - name: Deploy to VPS
+              env:
+                  VPS_HOST: ${{ secrets.VPS_HOST }}
+                  VPS_USER: ${{ secrets.VPS_USER }}
+                  DEPLOY_SHA: ${{ github.sha }}
+              run: |
+                  set -eu
+                  ssh -o BatchMode=yes "$VPS_USER@$VPS_HOST" \
+                    "bash /tmp/mytheclipse-deploy.sh '$DEPLOY_SHA' /tmp/booster-role-release.tar.gz"
+
+            # Read-only confirmation for the CI log: the bot has no inbound listener,
+            # so its health is systemd state + journal. dcbot-web does listen, so it
+            # is probed through its own health endpoint — and the public domain is
+            # checked separately below.
+            - name: Verify services on VPS
+              if: always()
+              env:
+                  VPS_HOST: ${{ secrets.VPS_HOST }}
+                  VPS_USER: ${{ secrets.VPS_USER }}
+              run: |
+                  ssh -o BatchMode=yes "$VPS_USER@$VPS_HOST" \
+                    'systemctl is-active booster-role; systemctl show booster-role -p NRestarts --value; journalctl -u booster-role -n 20 --no-pager'
+                  ssh -o BatchMode=yes "$VPS_USER@$VPS_HOST" \
+                    'systemctl is-active dcbot-web; curl -fsS -m 5 http://127.0.0.1:4025/api/health; echo; curl -fsS -m 5 -o /dev/null -w "up %{http_code}\n" http://127.0.0.1:4025/up; journalctl -u dcbot-web -n 20 --no-pager'
+
+            # The domain is the deliverable, so it is asserted from outside the box:
+            # landing page, dashboard, a per-bot legal page (Discord verification
+            # depends on it), and the API through Caddy.
+            - name: Verify the public site
+              if: always()
+              run: |
+                  set -eu
+                  curl -fsS -m 15 -o /dev/null -w 'landing %{http_code}\n' https://dcbot.asepharyana.my.id/
+                  curl -fsS -m 15 -o /dev/null -w 'dashboard %{http_code}\n' https://dcbot.asepharyana.my.id/dashboard
+                  curl -fsS -m 15 -o /dev/null -w 'legal %{http_code}\n' https://dcbot.asepharyana.my.id/apps/booster-role/privacy
+                  curl -fsS -m 15 https://dcbot.asepharyana.my.id/api/public/bots | head -c 200; echo

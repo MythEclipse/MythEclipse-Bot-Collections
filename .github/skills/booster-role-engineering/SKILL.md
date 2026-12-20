@@ -1,55 +1,66 @@
 ---
 name: booster-role-engineering
-description: "Develop or review this pnpm monorepo's Discord bot, web verification app, and shared contracts involving Discord events, slash commands, booster eligibility, cosmetic roles, ownership, permissions, Drizzle persistence, or PostgreSQL."
-argument-hint: "Describe the booster-role feature or issue"
+description: Use when changing the Booster Role bot, its role rules, cipher or storage. Covers the safety boundaries, data model and tests that guard them.
 ---
 
-# Booster Role Engineering
+# Booster Role engineering
 
-Use this skill for changes to the bot's domain, Discord handlers, role
-services, stores, schema, web verification UI, shared contracts, or related
-tests.
+The bot gives server boosters a cosmetic role. "Cosmetic" is the whole product: a
+booster role must never grant permissions, must sit below the anchor role, and must
+only ever be touched by the member who owns it.
+
+## Where the rules live
+
+- `src/domain/role_guards.rs` — name (3–32 chars, trimmed, not reserved, no `@`),
+  hex colour (`#RRGGBB`, uppercased), name availability (case-insensitive against
+  existing roles), ownership (guild, user and role id must all match the stored
+  record), forbidden permissions list, position must be below the anchor.
+- `src/domain/boost_eligibility.rs` — the member must currently hold the eligibility
+  role to claim.
+- `src/domain/verification.rs` — `verify_booster_role`: the five checks the dashboard
+  shows. This is the only copy of the rules; the browser calls
+  `POST /api/admin/diagnostics` instead of re-implementing them.
+- `src/services/booster_role_service.rs` — claim / rename / recolor / icon / delete /
+  remove-on-lost-boost. Claim order: eligibility → duplicate record → validate name
+  and colours → name availability → create role with zero permissions at
+  `anchor - 1` → validate and set icon → assign → store record; any failure rolls
+  back (remove assignment, delete role, delete record, ignoring rollback errors).
+- `src/discord/interaction.rs` — the `/booster-role` handler. Defers `claim` and
+  `icon`; reply strings and the error mapping are part of the behaviour. A failed
+  delivery is logged and swallowed; a handler error never propagates.
+- `src/services/boost_cleanup.rs` — removes roles for members who left, lost the
+  eligibility role, exceeded the retention window, or whose stored id cannot be
+  decrypted (deleted by `role_id`, the only unambiguous key for such a row).
+
+## Storage
+
+`booster_roles` stores `user_id` encrypted: AES-256-GCM, `v1:<iv>:<tag>:<ciphertext>`
+(base64), 12-byte random IV, guild id as AAD; key = scrypt(`BOOSTER_ENCRYPTION_KEY`,
+`mytheclipse.booster-role.user-id`, N=16384, r=8, p=1, 32 bytes); blind index =
+hex HMAC-SHA256(`BOOSTER_ENCRYPTION_KEY`, `"{guild_id}:{user_id}"`). Never store or
+log the plaintext id from the bot. The format is byte-compatible with the TypeScript
+bot — `tests/fixtures/ciphertext-v1.json` is a Node-produced ciphertext the Rust
+cipher must decrypt.
+
+The schema has no single-column primary key (uniqueness is `(guild_id, user_id_hash)`
+and `(guild_id, role_id)`), so `booster_roles` is mapped as a `db::FromRow` row struct
+in `src/models/booster_role.rs` and queried with `db::query!`.
+
+## Tests to run
+
+```bash
+DATABASE_URL=… cargo test --locked --test booster_role_service --test interaction \
+  --test boost_cleanup --test field_cipher --test store --test domain --test commands
+```
+
+Fixtures: `tests/fixtures/slash-command.json` (exact command JSON),
+`tests/fixtures/ciphertext-v1.json` (cipher parity), `tests/fixtures/greetings.json`.
+Fakes: `tests/common/mod.rs` (`MemoryStore`, `FakeRoleRepository`, `FakeResponder`).
 
 ## Boundaries
 
-- `apps/booster-role/src/domain` contains pure eligibility and role-safety rules.
-- `apps/booster-role/src/discord` contains Discord client, command registration, interaction
-  parsing, and Discord-facing schemas.
-- `apps/booster-role/src/services` coordinates role operations and persistence adapters.
-- `apps/booster-role/src/db` contains Drizzle schema, connection, and migrations.
-- `apps/booster-role/src/config` contains environment and permission policy.
-- `apps/web` contains the Vite verification UI and should remain an adapter
-  over shared verification logic.
-- `apps/api` contains Hono HTTP routes and tenant authorization boundaries.
-- `packages/contracts` contains runtime-agnostic verification types and pure
-  checks shared by the bot-facing tooling and web app.
-
-## Monorepo workflow
-
-- Keep workspace dependencies declared with `workspace:*`.
-- Do not import browser APIs into `packages/contracts`.
-- Do not duplicate role verification checks in `apps/web`; import them from
-  `@mytheclipse/contracts`.
-- Every API read/write must be tenant-scoped and authorized before accessing
-  tenant records.
-- Keep the root workspace scripts stable while the deployed bot entrypoint
-  lives in `apps/booster-role`.
-
-## Safety invariants
-
-- A booster role is bot-managed and cosmetic only.
-- It has no elevated permissions.
-- It stays below the configured staff/admin anchor.
-- A user may modify or delete only their own stored role.
-- A user without the configured eligibility role cannot claim a role.
-- Never allow an existing unrelated Discord role to be claimed.
-
-Validate untrusted command input at the boundary with the existing Zod schemas
-and enforce ownership and permission rules again in the service/domain layer.
-Use fakes or in-memory stores in tests; never use production Discord or
-database credentials.
-
-When changing `apps/booster-role/src/db/schema.ts`, generate and review a new Drizzle migration
-with `pnpm run db:generate`. Never rewrite an applied migration. Run focused
-tests, `pnpm run typecheck`, the web typecheck, and `pnpm run web:build` when
-the affected change crosses package boundaries.
+- Do not add permissions to created roles or change the anchor rule without an
+  explicit product decision.
+- Do not change the slash-command names, option names/descriptions or reply strings
+  casually: they are the published interface.
+- Do not rename the `BOOSTER_*` env vars.

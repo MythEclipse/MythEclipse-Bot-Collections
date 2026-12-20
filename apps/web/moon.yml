@@ -1,5 +1,0 @@
-tasks:
-  typecheck:
-    command: pnpm typecheck
-  build:
-    command: pnpm build

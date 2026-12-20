@@ -1,7 +1,57 @@
 # MythEclipse Bot Collections — Migration Plan to Laravel Rust (Single Crate, Non-Monorepo)
 
-Status: planned — no implementation started
+Status: implemented — the migration is complete in the repository; see "Implementation record" below
 Reference implementations: `TeleUploader`, `GitFerrum`, `GMW` (all single-crate Laravel Rust apps)
+
+## Implementation record
+
+The crate was scaffolded from `laravel new example-app --rust` (laravel-rust 0.4.0) and the
+TypeScript monorepo was removed (`apps/`, `packages/`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`,
+`.moon/`, `moon.yml`, `data/booster-role.sqlite`). The starter's `AGENTS.md`, `CLAUDE.md`,
+`.agents/skills/*`, `.cargo/config.toml`, `rustfmt.toml`, `.github/workflows/ci.yml`,
+`.github/dependabot.yml` and `tests` conventions are kept.
+
+Phase 0 decisions (all verified against the pinned crate docs and a live compile/test run):
+
+- **Scaffold / package**: root package `mytheclipse-bot-collections`, `[lib] name = "app"`, binary
+  `booster-role` (the deployed path `/opt/booster-role/current/booster-role` is unchanged);
+  `laravel-rust = "0.4"` with default features (inertia + minijinja) + `database-postgres`;
+  serenity 0.12 for the gateway only; Discord REST calls use `laravel::http::client` (fakeable in
+  tests); `aes-gcm 0.11` + `scrypt 0.12` + `hmac 0.13` + `sha2 0.11` for the field cipher.
+- **Process topology**: one binary, two units, two BWS sets — `booster-role` runs
+  `discord:gateway`, `dcbot-web` runs the framework HTTP server on `SERVER_PORT=4025` (legacy `PORT` is mapped in `src/main.rs`). Not merged.
+- **Session/auth**: the stateless HMAC `dcbot_session` cookie, `dcbot_oauth_state` state cookie,
+  Discord OAuth URLs and `/api/auth/discord/callback` are preserved byte for byte (a small
+  `services/session.rs` + raw cookies on api routes). The framework's own `sessions` table is
+  added for the framework session started on web routes; it is not used for authentication.
+- **Database**: `booster_roles` is created by `database/migrations/0001_01_01_000000_...` which
+  is a no-op when the table already exists (GMW baseline pattern), so the existing production
+  table is adopted. The table has no single-column primary key, so it is a `db::FromRow` row
+  struct (`models::BoosterRoleRow`) queried with `db::query!`, not a keyed `#[model]`.
+- **Backfill**: `booster-role:encrypt-user-ids` (also run on every `discord:gateway` boot, with
+  the same transient retry) ports `migrateEncryption.ts`: add column, encrypt plaintext ids, fill
+  the blind index, fail loudly while any hash is missing, enforce NOT NULL, replace the old
+  unique index (drops a constraint when the schema builder created one).
+- **Cipher parity**: proven by `tests/fixtures/ciphertext-v1.json` (Node-produced ciphertext +
+  blind index) and a derived-key check.
+- **Diagnostics**: `POST /api/admin/diagnostics` (session-gated, additive) runs
+  `domain::verification::verify_booster_role`; the React playground no longer has a TS copy.
+- **Deliberate fixes recorded in README**: cleanup deletes unreadable rows by `role_id`; the web
+  process decrypts stored user ids for the role-safety eligibility check when
+  `BOOSTER_ENCRYPTION_KEY` is present (legacy compared ciphertext and always failed).
+- **Deploy**: artifact tarball (`booster-role`, `public/build`, `resources/views`,
+  `database/migrations`, `deploy/*.service`) built in CI; `scripts/deploy-direct.sh` rewritten;
+  both systemd units shipped from `deploy/`; Caddy must proxy `dcbot.asepharyana.my.id` to
+  `127.0.0.1:4025` (external `asepharyana/infra` repo — operator step at cutover).
+- **Release**: semantic-release bumps `package.json`, `Cargo.toml` and `Cargo.lock` via
+  `scripts/bump-version.mjs`; `codeql.yml` kept for `resources/js`; dependabot lanes: npm, cargo,
+  github-actions at `/`.
+- **Legacy code**: removed from the tree (still in git history at `33c8e23`).
+
+Verification run at the end of the migration: `cargo fmt --check`, `cargo clippy --all-targets
+--locked -- -D warnings`, `cargo test --locked` (119 tests), `npm run types:check`, `npm run build`,
+`cargo run -- route:list` — all green; live smoke test of `/`, `/dashboard`, legal pages, `/up`,
+`/api/health`, `/api/public/bots` and the 404 page on the built binary.
 
 ## 1. Objective
 
