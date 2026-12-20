@@ -51,7 +51,7 @@ src/
   console/               `discord:gateway`, `booster-role:encrypt-user-ids`
   models/                Row types (`booster_roles` has no single-column key)
   testing.rs             Test harness defaults
-database/migrations/     `booster_roles` (+ framework sessions table)
+database/migrations/     `booster_roles` (adopts an existing table; no-op when present)
 resources/js/            Inertia app: pages, layouts, components, legal, i18n
 resources/css/app.css    Tailwind v4 entry + design tokens
 resources/views/app.html Inertia root view (pre-paint theme/locale script)
@@ -71,13 +71,15 @@ tests/                   Unit, feature (Inertia + API), store/backfill tests, fi
 ```bash
 cp .env.example .env
 # fill DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET / DISCORD_GUILD_ID / DISCORD_TOKEN,
-# SESSION_SECRET (any long random string), APP_KEY (`cargo run -- key:generate`) and
-# BOOSTER_ENCRYPTION_KEY; DATABASE_URL points at a local Postgres
+# SESSION_SECRET (any long random string) and BOOSTER_ENCRYPTION_KEY; DATABASE_URL
+# points at a local Postgres
 
 cargo run -- migrate --force
 npm install
 npm run dev        # cargo run (HTTP on :4025) + Vite dev server together
 ```
+
+No `APP_KEY` is needed: the app does not use framework sessions or cookie encryption.
 
 Other useful commands:
 
@@ -110,7 +112,6 @@ All variables are documented in `.env.example`. The important ones:
 | `DISCORD_TOKEN` | web + bot | Bot token: command registration, guild/role/member reads, role writes |
 | `SESSION_SECRET` | web | HMAC key for the stateless `dcbot_session` cookie (7 days) and the OAuth state cookie (10 minutes) |
 | `PUBLIC_BASE_URL` | web | Public origin; the OAuth redirect URI is `<base>/api/auth/discord/callback` |
-| `APP_KEY` | web | Framework cookie/session encryption key |
 | `SERVER_PORT` | web | Listen port (default `4025`; legacy `PORT` is honoured when unset) |
 | `DATABASE_URL` | web + bot | Postgres connection |
 | `BOOSTER_ENCRYPTION_KEY` | bot; optional web | Encrypts stored Discord user ids; when the web process has it, the role-safety panel can decrypt ids to check boost eligibility |
@@ -122,13 +123,17 @@ All variables are documented in `.env.example`. The important ones:
 | `BOOSTER_PRIVACY_URL`, `BOOSTER_TERMS_URL`, `BOOSTER_CONTACT_EMAIL` | bot | Shown by `/booster-role privacy` and `mydata` |
 
 The legacy variable names are unchanged, so the existing Bitwarden secret sets keep
-working. Two notes for the web secret set (`dcbot-web`):
+working as they are — the web process needs no new secret. The one optional addition
+to `dcbot-web` is `BOOSTER_ENCRYPTION_KEY`: with it the role-safety panel decrypts
+the stored user id and can report boost eligibility; without it the panel keeps the
+legacy behaviour (the stored id is ciphertext, so the member lookup cannot run and
+eligibility is reported as failed).
 
-- add `APP_KEY` (`cargo run -- key:generate` writes a `base64:` key; 32 bytes
-  decoded) — the framework needs it to encrypt its own session cookie on web routes;
-- add `BOOSTER_ENCRYPTION_KEY` if the role-safety panel should report boost
-  eligibility. Without it the panel keeps the legacy behaviour: the stored id is
-  ciphertext, so the member lookup cannot run and eligibility is reported as failed.
+The dashboard does not use the framework session: authentication is the stateless
+`dcbot_session` HMAC cookie set on `/api/auth/*`, and every web route is a GET. The
+web middleware group therefore runs without `EncryptCookies`, `StartSession` and
+`PreventRequestForgery` (see `src/app.rs`), which is why `APP_KEY` and a sessions
+table are not needed.
 
 ## HTTP surface
 
@@ -212,9 +217,9 @@ The `Dockerfile` builds the same artifact into an image (the default command run
 
 - **Session/auth**: unchanged — the same stateless HMAC `dcbot_session` cookie,
   `dcbot_oauth_state` state cookie, Discord OAuth URLs and callback path.
-- **Framework session cookie**: the framework now starts its own session on web
-  routes (`laravel_session`, `SESSION_DRIVER=database`, table `sessions`). It is not
-  used for authentication; `dcbot_session` is.
+- **No framework session**: the web middleware group drops `EncryptCookies`,
+  `StartSession` and `PreventRequestForgery`; authentication is the same stateless
+  `dcbot_session` cookie as before, and no sessions table or `APP_KEY` is needed.
 - **CORS preflight**: `OPTIONS /api/*` answers 200 with the same `Access-Control-*`
   headers Hono sent (Hono used 204).
 - **Cleanup of unreadable rows**: the legacy sweep tried to delete such a row by the
