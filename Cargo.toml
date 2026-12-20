@@ -36,7 +36,7 @@ hmac = "0.13"
 sha2 = "0.11"
 hex = "0.4"
 base64 = "0.23"
-rand = "0.9"
+rand = "0.10"
 subtle = "2"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
