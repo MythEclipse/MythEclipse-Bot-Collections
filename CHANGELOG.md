@@ -1,3 +1,31 @@
+# Changelog
+
+From v1.10.0 the version is decided locally by `scripts/bump-version.mjs` in the lefthook
+`pre-push` hook and this file is maintained by hand from the commit history. Entries up to
+v1.9.4 were written by semantic-release.
+
+## [1.10.0] — 2026-12-20
+
+### Features
+
+* **migration:** the pnpm/moon monorepo (`apps/api`, `apps/booster-role`, `apps/web`,
+  `packages/contracts`) is replaced by one Laravel for Rust crate: the Discord gateway,
+  the `/api/*` endpoints and the Inertia + React pages (landing, dashboard, per-bot legal
+  documents) are served by the same binary. The ciphertext format, blind index, cookies,
+  OAuth flow, slash commands, greeting, cleanup and role-safety rules are unchanged; the
+  legacy 90 tests have Rust equivalents (119 tests, plus route-inventory and legal-text
+  snapshots).
+* **release:** hook-driven semver — `lefthook` `pre-push` runs `scripts/bump-version.mjs`,
+  which bumps `package.json`, `package-lock.json`, `Cargo.toml` and `Cargo.lock`, commits
+  the bump and creates the `vX.Y.Z` tag; `release.yml` is tag-triggered and validates the
+  tag against the manifests. semantic-release and `.releaserc.json` are removed.
+
+### Bug Fixes
+
+* **web:** the web middleware group runs without `EncryptCookies`, `StartSession` and
+  `PreventRequestForgery`; the dashboard authenticates with its own stateless cookie, so
+  no `APP_KEY` and no sessions table are needed.
+
 ## [1.9.4](https://github.com/MythEclipse/MythEclipse-Bot-Collections/compare/v1.9.3...v1.9.4) (2026-12-20)
 
 ## [1.9.3](https://github.com/MythEclipse/MythEclipse-Bot-Collections/compare/v1.9.2...v1.9.3) (2026-12-18)

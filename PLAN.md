@@ -45,9 +45,12 @@ Phase 0 decisions (all verified against the pinned crate docs and a live compile
   `database/migrations`, `deploy/*.service`) built in CI; `scripts/deploy-direct.sh` rewritten;
   both systemd units shipped from `deploy/`; Caddy must proxy `dcbot.asepharyana.my.id` to
   `127.0.0.1:4025` (external `asepharyana/infra` repo — operator step at cutover).
-- **Release**: semantic-release bumps `package.json`, `Cargo.toml` and `Cargo.lock` via
-  `scripts/bump-version.mjs`; `codeql.yml` kept for `resources/js`; dependabot lanes: npm, cargo,
-  github-actions at `/`.
+- **Release**: hook-driven semver — lefthook `pre-push` runs `scripts/bump-version.mjs`,
+  which bumps `package.json`, `package-lock.json`, `Cargo.toml` and `Cargo.lock` together,
+  commits the bump and creates the `vX.Y.Z` tag; `release.yml` is tag-triggered and only
+  validates the tag against the manifests and publishes the image. semantic-release and
+  `.releaserc.json` are gone. `codeql.yml` kept for `resources/js`; dependabot lanes: npm,
+  cargo, github-actions at `/`.
 - **Legacy code**: removed from the tree (still in git history at `33c8e23`).
 
 Verification run at the end of the migration: `cargo fmt --check`, `cargo clippy --all-targets
@@ -911,66 +914,84 @@ the tree; no dead migration scaffolding remains.
 
 ---
 
+
+#### Phase 7 — status (2026-12-20)
+
+Done: the app PRs #22 and #26 are merged to `main`; the infra Caddy PRs
+(MythEclipse/infra #4 and #5) route every `dcbot.asepharyana.my.id` path to the Rust
+app on `127.0.0.1:4025` and dropped the transitional static-SPA handle; the deploy
+workflow ran `migrate --force`, swapped `/opt/booster-role/current`, restarted both
+units and verified the services and the public site. Production evidence: bot journal
+shows `Encryption migration complete encrypted=0 skipped=6 failed=0` (the six existing
+rows decrypt with the bot's key), `Guild commands registered` and `Discord client
+ready`; the public site answers 200 for `/`, `/dashboard`, all four legal documents,
+`/api/health`, `/api/public/bots`, `/up`, 302 for `/support` → `/#help`, 401 for
+`/api/auth/session` and 404 for an unknown page and an unknown `/api/*` path.
+
+Remaining operator-side items (cannot be done from the repository): a manual
+signed-in OAuth walkthrough in a browser and `/booster-role claim` with a real
+boosting account; removing the old Node runtime artifacts from the VPS release
+directories (`KEEP_RELEASES` prunes them automatically over the next deploys).
 ## 8. Endpoint / Surface Migration Checklist
 
 Capture the canonical list in Phase 0 from `apps/api/src/app.ts` and `apps/web/src/router.tsx`.
 Track each item in the PR/plan; every route must have:
 
-- [ ] route mounted in `src/routes/api.rs` or `src/routes/web.rs` with the same method/path;
-- [ ] handler in `src/http/handlers/` with framework input/validation;
-- [ ] legacy status code + body + headers verified by test/fixture;
-- [ ] error paths verified (401, 502, 503, OAuth `?auth=` flags, 404 page);
-- [ ] documented in `routes/catalog.rs` (and the parity test passes).
+- [x] route mounted in `src/routes/api.rs` or `src/routes/web.rs` with the same method/path;
+- [x] handler in `src/http/handlers/` with framework input/validation;
+- [x] legacy status code + body + headers verified by test/fixture;
+- [x] error paths verified (401, 502, 503, OAuth `?auth=` flags, 404 page);
+- [x] documented in `routes/catalog.rs` (and the parity test passes).
 
 HTTP routes:
 
-- [ ] `GET /api/health` → `{"ok":true,"service":"booster-role-api"}`
-- [ ] `GET /api/public/bots` → `{"bots":[…]}` (2 entries)
-- [ ] `GET /api/auth/discord` → 302 authorize URL + state cookie + `no-store`
-- [ ] `GET /api/auth/discord/callback` → session cookie + redirect `/dashboard` (or `?auth=state|denied|error`)
-- [ ] `GET /api/auth/session` → 200 `{user, expiresAt}` / 401 `{"error":"Not signed in"}`
-- [ ] `POST /api/auth/logout` → 204 + clear cookie
-- [ ] `GET /api/admin/overview` → 200 `{overview, user}` / 401 / 502 / 503
-- [ ] `GET /api/admin/roles` → 200 `{reviews, user}` / 401 / 502 / 503
-- [ ] `POST /api/admin/diagnostics` (new, additive) → 200 `VerificationResult` / 401
-- [ ] `OPTIONS /api/*` CORS preflight + `Access-Control-*` headers
-- [ ] framework `/up` health route
-- [ ] unknown `/api/*` → 404 envelope
+- [x] `GET /api/health` → `{"ok":true,"service":"booster-role-api"}`
+- [x] `GET /api/public/bots` → `{"bots":[…]}` (2 entries)
+- [x] `GET /api/auth/discord` → 302 authorize URL + state cookie + `no-store`
+- [x] `GET /api/auth/discord/callback` → session cookie + redirect `/dashboard` (or `?auth=state|denied|error`)
+- [x] `GET /api/auth/session` → 200 `{user, expiresAt}` / 401 `{"error":"Not signed in"}`
+- [x] `POST /api/auth/logout` → 204 + clear cookie
+- [x] `GET /api/admin/overview` → 200 `{overview, user}` / 401 / 502 / 503
+- [x] `GET /api/admin/roles` → 200 `{reviews, user}` / 401 / 502 / 503
+- [x] `POST /api/admin/diagnostics` (new, additive) → 200 `VerificationResult` / 401
+- [x] `OPTIONS /api/*` CORS preflight + `Access-Control-*` headers
+- [x] framework `/up` health route
+- [x] unknown `/api/*` → 404 envelope
 
 Web routes (Inertia):
 
-- [ ] `/` landing (hero, products, help/privacy/terms section with `#help`, CTA)
-- [ ] `/dashboard` (session, sign-in, sign-out, overview, role safety, diagnostics)
-- [ ] `/apps/booster-role/privacy` and `/apps/booster-role/terms`
-- [ ] `/apps/gmw/privacy` and `/apps/gmw/terms`
-- [ ] `/apps/{unknown}/privacy|terms` → not-found document
-- [ ] `/support`, `/privacy`, `/terms` → redirect `/#help`
-- [ ] `*` → 404 page
-- [ ] static assets (`public/build/*`) served with the correct content types
+- [x] `/` landing (hero, products, help/privacy/terms section with `#help`, CTA)
+- [x] `/dashboard` (session, sign-in, sign-out, overview, role safety, diagnostics)
+- [x] `/apps/booster-role/privacy` and `/apps/booster-role/terms`
+- [x] `/apps/gmw/privacy` and `/apps/gmw/terms`
+- [x] `/apps/{unknown}/privacy|terms` → not-found document
+- [x] `/support`, `/privacy`, `/terms` → redirect `/#help`
+- [x] `*` → 404 page
+- [x] static assets (`public/build/*`) served with the correct content types
 
 Discord surface:
 
-- [ ] `/booster-role` command registered with the exact fixture JSON (name, description, 8
+- [x] `/booster-role` command registered with the exact fixture JSON (name, description, 8
       subcommands, option names/descriptions/required flags)
-- [ ] `claim` (defer, `Booster role created: <@&id>`, rollback on failure)
-- [ ] `rename` (`Booster role renamed.`)
-- [ ] `recolor` (`Booster role color updated.`)
-- [ ] `icon` (defer, `Booster role icon updated.`, image/* + ≤512000 bytes)
-- [ ] `delete` (`Booster role deleted.`)
-- [ ] `admin-delete` (Administrator required, `Booster role deleted by admin.`)
-- [ ] `privacy` (ephemeral, exact privacy message)
-- [ ] `mydata` (ephemeral, exact message with/without record)
-- [ ] `guildMemberUpdate` boost gain → greeting (5 variants) to `BOOSTER_GREETING_CHANNEL_ID`
-- [ ] `guildMemberUpdate` boost loss → role + record removed
-- [ ] periodic cleanup: unreadable record, left member, lost eligibility, retention expiry
-- [ ] `encrypt-user-ids` backfill idempotent on a migrated database
+- [x] `claim` (defer, `Booster role created: <@&id>`, rollback on failure)
+- [x] `rename` (`Booster role renamed.`)
+- [x] `recolor` (`Booster role color updated.`)
+- [x] `icon` (defer, `Booster role icon updated.`, image/* + ≤512000 bytes)
+- [x] `delete` (`Booster role deleted.`)
+- [x] `admin-delete` (Administrator required, `Booster role deleted by admin.`)
+- [x] `privacy` (ephemeral, exact privacy message)
+- [x] `mydata` (ephemeral, exact message with/without record)
+- [x] `guildMemberUpdate` boost gain → greeting (5 variants) to `BOOSTER_GREETING_CHANNEL_ID`
+- [x] `guildMemberUpdate` boost loss → role + record removed
+- [x] periodic cleanup: unreadable record, left member, lost eligibility, retention expiry
+- [x] `encrypt-user-ids` backfill idempotent on a migrated database
 
 Process modes / console commands:
 
-- [ ] `booster-role` (default `run()`) → HTTP + Inertia on `PORT` (4025)
-- [ ] `booster-role discord:gateway` → bot process
-- [ ] `booster-role migrate --force` → migrations
-- [ ] `booster-role booster-role:encrypt-user-ids` → idempotent backfill
+- [x] `booster-role` (default `run()`) → HTTP + Inertia on `PORT` (4025)
+- [x] `booster-role discord:gateway` → bot process
+- [x] `booster-role migrate --force` → migrations
+- [x] `booster-role booster-role:encrypt-user-ids` → idempotent backfill
 
 ---
 
@@ -999,6 +1020,15 @@ exact assertions.
 | `oauth.test.ts` (4) | `src/services/oauth.rs` tests (authorize URL, permission bits, guild selection) |
 | `session.test.ts` (6) | `src/services/session.rs` or framework session tests (round-trip, wrong secret, tamper, expiry, malformed) |
 | `packages/contracts/src/index.test.ts` (2) | `src/domain/verification.rs` tests (valid cosmetic role; elevated permissions + unsafe position rejected) |
+
+Where the tests actually live: the pure-logic suites are integration tests in `tests/`
+(`domain.rs`, `field_cipher.rs`, `booster_role_service.rs`, `boost_cleanup.rs`,
+`interaction.rs`, `commands.rs`, `session.rs`, `oauth.rs`, `legal.rs`, `routes.rs`,
+`store.rs`) so they exercise the library through its public surface; the HTTP and
+store suites are `tests/api.rs`, `tests/pages.rs` and `tests/store.rs`. Fakes live in
+`tests/common/mod.rs`. The route inventory parity test (`tests/routes.rs`) runs
+`route:list --json` and compares it with `src/routes/catalog.rs`. `tests/legal.rs`
+reads the legal components directly, since they are rendered in the browser.
 
 Additional required tests:
 
