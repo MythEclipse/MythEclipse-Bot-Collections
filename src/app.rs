@@ -1,4 +1,7 @@
+use laravel::cookie::EncryptCookies;
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::PreventRequestForgery;
+use laravel::session::StartSession;
 use laravel::{Application, inertia};
 
 use crate::http::middleware::HandleInertiaRequests;
@@ -33,7 +36,15 @@ pub fn configure() -> ApplicationBuilder {
                 .trust_proxies(["127.0.0.1", "::1"])
                 .trust_hosts(hosts)
                 .web(|web| {
-                    web.append(inertia::middleware(HandleInertiaRequests));
+                    // The dashboard authenticates with its own stateless HMAC cookie
+                    // (dcbot_session, set on /api/auth/*), and every web route is a GET.
+                    // The framework's session, cookie encryption and CSRF token would
+                    // only add a required APP_KEY and a sessions table for nothing, so
+                    // the web group runs without them; the api group never had them.
+                    web.remove::<EncryptCookies>()
+                        .remove::<StartSession>()
+                        .remove::<PreventRequestForgery>()
+                        .append(inertia::middleware(HandleInertiaRequests));
                 });
         })
 }

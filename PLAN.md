@@ -22,8 +22,10 @@ Phase 0 decisions (all verified against the pinned crate docs and a live compile
   `discord:gateway`, `dcbot-web` runs the framework HTTP server on `SERVER_PORT=4025` (legacy `PORT` is mapped in `src/main.rs`). Not merged.
 - **Session/auth**: the stateless HMAC `dcbot_session` cookie, `dcbot_oauth_state` state cookie,
   Discord OAuth URLs and `/api/auth/discord/callback` are preserved byte for byte (a small
-  `services/session.rs` + raw cookies on api routes). The framework's own `sessions` table is
-  added for the framework session started on web routes; it is not used for authentication.
+  `services/session.rs` + raw cookies on api routes). The web middleware group runs without
+  `EncryptCookies`, `StartSession` and `PreventRequestForgery` (no framework session, no
+  `APP_KEY`, no sessions table): every web route is a GET and authentication is the HMAC
+  cookie alone.
 - **Database**: `booster_roles` is created by `database/migrations/0001_01_01_000000_...` which
   is a no-op when the table already exists (GMW baseline pattern), so the existing production
   table is adopted. The table has no single-column primary key, so it is a `db::FromRow` row

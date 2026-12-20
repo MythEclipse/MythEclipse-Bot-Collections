@@ -20,9 +20,9 @@ Environment=APP_URL=https://dcbot.asepharyana.my.id
 Environment=SERVER_PORT=4025
 # Runtime env comes from the `dcbot-web` secrets in Bitwarden Secrets Manager:
 # DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_GUILD_ID, DISCORD_TOKEN,
-# DATABASE_URL, PUBLIC_BASE_URL, SESSION_SECRET, APP_KEY (cookie/session
-# encryption) and optionally BOOSTER_ENCRYPTION_KEY (lets the role-safety panel
-# decrypt stored user ids to check boost eligibility). Its own set, not the
+# DATABASE_URL, PUBLIC_BASE_URL, SESSION_SECRET and optionally
+# BOOSTER_ENCRYPTION_KEY (lets the role-safety panel decrypt stored user ids to
+# check boost eligibility). Its own set, not the
 # bot's, so a rotated bot token cannot silently change what the dashboard
 # authorizes.
 ExecStart=/usr/local/bin/bws-exec dcbot-web /opt/booster-role/current/booster-role
