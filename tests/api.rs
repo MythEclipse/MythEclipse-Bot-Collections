@@ -423,6 +423,50 @@ async fn diagnostics_rejects_malformed_input(app: Application) {
 }
 
 #[laravel::test]
+async fn unknown_api_routes_answer_with_a_json_404(app: Application) {
+    app.get("/api/unknown")
+        .await
+        .assert_not_found()
+        .assert_json(json!({ "message": "Not Found" }));
+}
+
+#[laravel::test]
+async fn admin_overview_reports_a_missing_guild_configuration(_app: Application) {
+    let app = app::testing::configure().with_envs([("DISCORD_GUILD_ID", "")]).create();
+
+    app.get("/api/admin/overview")
+        .cookie("dcbot_session", session_cookie("123", "Admin"))
+        .await
+        .assert_status(503)
+        .assert_header("cache-control", "no-store")
+        .assert_json(json!({ "error": "Dashboard data source is not configured" }));
+}
+
+#[laravel::test]
+async fn admin_roles_reports_a_missing_guild_configuration(_app: Application) {
+    let app = app::testing::configure().with_envs([("DISCORD_GUILD_ID", "")]).create();
+
+    app.get("/api/admin/roles")
+        .cookie("dcbot_session", session_cookie("123", "Admin"))
+        .await
+        .assert_status(503)
+        .assert_header("cache-control", "no-store")
+        .assert_json(json!({ "error": "Role data source is not configured" }));
+}
+
+#[laravel::test]
+async fn admin_roles_reports_a_missing_bot_token(_app: Application) {
+    let app = app::testing::configure().with_envs([("DISCORD_TOKEN", "")]).create();
+
+    app.get("/api/admin/roles")
+        .cookie("dcbot_session", session_cookie("123", "Admin"))
+        .await
+        .assert_status(503)
+        .assert_header("cache-control", "no-store")
+        .assert_json(json!({ "error": "Role data source is not configured" }));
+}
+
+#[laravel::test]
 async fn api_answers_cors_preflight(app: Application) {
     let response = app
         .request(laravel::http::Method::OPTIONS, "/api/health")
