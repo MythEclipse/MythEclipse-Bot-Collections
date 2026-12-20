@@ -12,6 +12,7 @@
         "build:ssr": "vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
         "types:check": "tsc --noEmit",
+        "test": "vitest run",
         "check": "vp check",
         "check:fix": "vp check --fix",
         "bump": "node scripts/bump-version.mjs",
@@ -22,26 +23,28 @@
         "@fontsource/instrument-serif": "^5.3.1",
         "@inertiajs/react": "^3.11.0",
         "@inertiajs/vite": "^3.11.0",
-        "@tailwindcss/vite": "^4.3.3",
-        "@types/react": "^19.3.0",
+        "@tailwindcss/vite": "^4.3.5",
+        "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
-        "@vitejs/plugin-react": "^6.1.1",
-        "react": "^19.3.0",
-        "react-dom": "^19.3.0",
-        "tailwindcss": "^4.3.3",
-        "typescript": "^5.9.3",
-        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+        "@vitejs/plugin-react": "^6.3.1",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+        "tailwindcss": "^4.3.5",
+        "typescript": "^7.0.2",
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"
     },
     "devDependencies": {
-        "@types/node": "^22.13.5",
-        "concurrently": "^10.0.6",
-        "laravel-vite-plugin": "^3.2.0",
+        "@types/node": "^26.6.12",
+        "concurrently": "^10.1.0",
+        "jsdom": "^25.0.0",
+        "laravel-vite-plugin": "^3.2.1",
         "lefthook": "^2.3.2",
-        "nodemon": "3.1.11",
-        "vite-plus": "1.8.0"
+        "nodemon": "3.1.14",
+        "vite-plus": "1.10.0",
+        "vitest": "^5.1.2"
     },
     "overrides": {
-        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"
     },
     "engines": {
         "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
