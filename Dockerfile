@@ -3,9 +3,10 @@
 # scripts/deploy-direct.sh). This image is a working container build kept as a
 # fallback, so it stays correct rather than stale.
 #
-# The image runs the bot by default (`migrate --force` then `discord:gateway`,
-# the same sequence the units run). Pass `serve` to run the HTTP + Inertia
-# dashboard instead — see the CMD comment at the bottom.
+# The image runs the bot by default (`discord:gateway`, the same command as the
+# bot unit). Run `migrate --force` once before it (`docker run --rm <image>
+# migrate --force`), as the deploy script does before starting the units. Pass
+# `serve` to run the HTTP + Inertia dashboard instead — see the CMD at the bottom.
 #
 # Run `migrate` before the service starts: the binary selects on columns the
 # migrations introduce. The launcher below sets APP_BASE_PATH, because the
@@ -46,9 +47,12 @@ FROM debian:bookworm-slim AS runner
 
 # `ca-certificates` is required, not cosmetic: the binary talks to discord.com
 # over TLS, and without a trust store every outbound request fails.
+# `passwd` provides useradd, which debian:bookworm-slim does not ship.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends ca-certificates passwd \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --home /var/lib/booster-role --shell /usr/sbin/nologin booster-role \
+    && mkdir -p /opt/booster-role /var/lib/booster-role
 
 WORKDIR /opt/booster-role
 
@@ -68,13 +72,14 @@ RUN printf '%s\n' \
     > /opt/booster-role/bin-booster-role \
     && chmod +x /opt/booster-role/bin-booster-role \
     && mkdir -p /opt/booster-role/storage/framework/{cache,sessions,views} \
-    && useradd --system --home /var/lib/booster-role --shell /usr/sbin/nologin booster-role \
     && chown -R booster-role:booster-role /opt/booster-role /var/lib/booster-role
 
 USER booster-role
 WORKDIR /var/lib/booster-role
 
-# Run the bot. The dashboard listens on PORT (default 4025) when started with
-# `serve` instead: `docker run ... <image> serve`.
-CMD ["sh", "-c", "/opt/booster-role/booster-role migrate --force && exec /opt/booster-role/booster-role discord:gateway"]
+# Run the bot, like deploy/booster-role.service. Run the migrations once first
+# (`docker run --rm <image> migrate --force`, as scripts/deploy-direct.sh does
+# before the units start). The dashboard listens on PORT (default 4025) when
+# started with `serve`: `docker run ... <image> serve`.
 ENTRYPOINT ["/opt/booster-role/bin-booster-role"]
+CMD ["discord:gateway"]

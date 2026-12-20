@@ -41,7 +41,7 @@ React frontend built with Vite and served by the same binary as the API.
 src/
   app.rs                 Application::configure(): routes, middleware, migrations
   config/                Typed settings (Discord, Booster, Web, CORS, database)
-  routes/                web.rs (Inertia pages), api.rs (/api/*)
+  routes/                web.rs (Inertia pages), api.rs (/api/*), catalog.rs (route inventory)
   http/handlers/         health, public, auth (OAuth + session), admin, pages
   http/middleware/       Inertia shared props
   domain/                Pure rules: role guards, boost eligibility, verification
@@ -56,8 +56,8 @@ resources/js/            Inertia app: pages, layouts, components, legal, i18n
 resources/css/app.css    Tailwind v4 entry + design tokens
 resources/views/app.html Inertia root view (pre-paint theme/locale script)
 deploy/                  booster-role.service, dcbot-web.service
-scripts/                 deploy-direct.sh (artifact deploy), bump-version.mjs
-tests/                   Unit, feature (Inertia + API), store/backfill tests, fixtures
+scripts/                 deploy-direct.sh (artifact deploy), bump-version.mjs (pre-push semver bump)
+tests/                   Unit, feature (Inertia + API), store/backfill, route-inventory and legal-text tests; fixtures
 ```
 
 ## Requirements
@@ -213,6 +213,31 @@ Caddy (in the `asepharyana/infra` repository) proxies `dcbot.asepharyana.my.id` 
 The `Dockerfile` builds the same artifact into an image (the default command runs
 `migrate --force` then `discord:gateway`; pass `serve` for the dashboard).
 
+## Release
+
+The version is decided on the workstation, before the push, not in CI:
+
+- `lefthook` installs `pre-commit` (`cargo fmt`, `npm run check`) and `pre-push`
+  (`cargo check --all-targets --locked`, then the bump) on `npm install`.
+- `scripts/bump-version.mjs` reads the commits about to be pushed: a `BREAKING CHANGE:`
+  footer or `type!:` subject bumps major, any `feat:` bumps minor, anything else bumps
+  patch. It rewrites `package.json`, `package-lock.json`, `Cargo.toml` and `Cargo.lock`
+  together, commits `chore: adjust package.json version (bump)` and creates the annotated
+  `vX.Y.Z` tag.
+- The hook stops the first push once (the in-flight push cannot include the commit it
+  just made). Push again with `git push --follow-tags` — a plain push leaves the tag local
+  and nothing publishes.
+- On a brand-new branch the first push has no upstream range, so the bump is skipped,
+  and once the branch is pushed its upstream range is empty. Before merging a PR run
+  `npm run bump -- --base origin/main` (the range against `main`, so the PR's `feat` or
+  breaking commits decide the bump; safe to re-run, a no-op when HEAD already is the bump
+  commit) and `git push --follow-tags`. Without `--base`, an empty range bumps nothing.
+- The tag triggers `.github/workflows/release.yml`, which validates the tag against
+  `package.json` and `Cargo.toml` and publishes `ghcr.io/mytheclipse/booster-role:<version>`
+  plus `:latest`. `workflow_dispatch` with a `tag` input republishes an existing tag.
+- `CHANGELOG.md` is maintained by hand from the commit history; entries up to 1.9.4 were
+  written by semantic-release.
+
 ## Deliberate differences from the TypeScript version
 
 - **Session/auth**: unchanged — the same stateless HMAC `dcbot_session` cookie,
@@ -235,6 +260,8 @@ The `Dockerfile` builds the same artifact into an image (the default command run
 - **Diagnostics playground**: the rules live only in Rust (`domain/verification.rs`);
   the playground posts to `/api/admin/diagnostics` instead of running a second
   TypeScript copy.
+- **Unknown `/api/*`**: answers 404 with a JSON body `{"message":"Not Found"}` (the
+  framework's API fallback; the Hono app sent plain-text `404 Not Found`).
 
 ## Legal
 

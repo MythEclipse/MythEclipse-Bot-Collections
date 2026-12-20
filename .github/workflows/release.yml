@@ -1,112 +1,114 @@
-name: Release
+name: Release (image publish)
 
-# One workflow, three jobs: derive the version from conventional commits, read
-# the image list, then build and publish those images at that version.
+# TRIGGER: a `v*` TAG, not a push to main.
 #
-# Deliberately NOT two workflows chained by `release: published` or
-# `push: tags: v*`. GitHub suppresses workflow runs for events created with
-# GITHUB_TOKEN, so an event semantic-release creates never starts a downstream
-# workflow. Measured on kbbi-api: the release job published v1.0.0 while the
-# separate publish workflow recorded 0 runs for event=release. A tag trigger
-# fails identically — the tag is pushed with the same token. Keeping it in one
-# workflow needs no PAT.
+# This workflow used to run semantic-release on every push to main, derive a
+# version from the commit prefixes, and commit the result back. That made CI the
+# owner of the version number, and it had two consequences this repo lived with:
 #
-# The three jobs are separate because a job-level `strategy.matrix` cannot read
-# `steps.*`: the matrix is evaluated before any step runs. A matrix built from
-# `steps.prepare.outputs` makes GitHub reject the whole workflow at parse time,
-# and the symptom is a run with zero jobs and no log to explain it. So the image
-# list is resolved by a job (whose output the next job's matrix CAN read).
+#   1. Nothing on a workstation could tell you what the next version would be —
+#      the answer only existed inside a runner.
+#   2. A release run that failed after its bump commit landed (the
+#      @semantic-release/npm ENOPKGNAME failure on the migration merge) left main
+#      bumped with no tag and no image, and the retry had to re-derive the version
+#      from the same commit range.
+#
+# The version is now decided BEFORE the push, by `scripts/bump-version.mjs` in
+# the lefthook `pre-push` hook, which rewrites every manifest (package.json,
+# package-lock.json, Cargo.toml, Cargo.lock) and creates the `vX.Y.Z` tag locally.
+# This workflow's only remaining job is to turn that already-decided version into
+# published images. It reads `package.json`, so there is exactly one source of
+# truth and no second derivation to drift.
+#
+# `workflow_dispatch` stays, with a `tag` input, so an existing release can be
+# republished without re-tagging.
 on:
     push:
-        branches: [main, master]
+        tags: ['v*']
     workflow_dispatch:
+        inputs:
+            tag:
+                description: 'Existing vX.Y.Z tag to (re)publish'
+                required: true
+                type: string
 
 permissions:
-    contents: write
-    pull-requests: write
-    issues: write
-    # Without packages: write the GHCR push fails with 403. Declared at workflow
-    # level so a future job cannot silently lose it; the token is still scoped to
-    # THIS repository's packages only.
+    contents: read
+    # The image push needs this and nothing else in this list provides it. Without
+    # it the build succeeds and the push fails at the last step with
+    #   denied: installation not allowed to Create organization package
+    # which reads like a registry or token problem rather than a missing scope.
     packages: write
+
+concurrency:
+    group: release
+    cancel-in-progress: false
 
 jobs:
     release:
-        # Dependabot's conventional commits are dependency churn, not intent.
-        if: github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]'
+        name: Validate tag
+        if: github.actor != 'dependabot[bot]'
         runs-on: ubuntu-latest
-        timeout-minutes: 20
-        # One release at a time, repo-wide, and never cancel one half-published. A
-        # per-ref group would let two pushes both read the same "latest tag" and
-        # race to create the same version.
-        #
-        # Scoped to this job on purpose: applying it workflow-wide would make a
-        # ten-minute image build block the next push's release run, and those two do
-        # not contend for anything.
-        concurrency:
-            group: semantic-release
-            cancel-in-progress: false
+        # The image jobs below read this. The value is READ from the checked-out
+        # manifest, never computed — bump-version.mjs already decided it.
         outputs:
-            # Empty when this push produced no release. That is the only gate the
-            # image jobs trust: a chore-only push leaves it empty and builds nothing.
             version: ${{ steps.publish.outputs.version }}
         steps:
             - name: Checkout
               uses: actions/checkout@v7
               with:
-                  # semantic-release reads every commit since the last tag to decide the
-                  # bump, so a shallow clone makes it see nothing and publish nothing.
-                  # Depth 0 is a requirement here, not an optimisation.
-                  fetch-depth: 0
-                  persist-credentials: true
+                  ref: ${{ inputs.tag || github.ref }}
+                  fetch-depth: 1
 
-            - name: Setup Node
-              uses: actions/setup-node@v7
-              with:
-                  node-version: 24
-
-            # Installed with --prefix, not as a devDependency: it must not touch
-            # package.json or the lockfile, because semantic-release commits
-            # package.json and a lockfile churn here would fight that commit.
-            - name: Install semantic-release
-              run: |
-                  npm install --prefix "$RUNNER_TEMP/sr" --no-save \
-                    semantic-release@^24 \
-                    @semantic-release/changelog@^6 \
-                    @semantic-release/exec@^6 \
-                    @semantic-release/git@^10 \
-                    @semantic-release/npm@^12
-                  echo "$RUNNER_TEMP/sr/node_modules/.bin" >> "$GITHUB_PATH"
-                  # @semantic-release/release-notes-generator loads the writer with
-                  # `require`, so it must be CommonJS even though the generator package
-                  # itself is ESM. The .cjs extension is what makes that work.
-                  test -f scripts/release-notes-writer.cjs \
-                    || { echo "::error::scripts/release-notes-writer.cjs is missing — the release fails on a module resolution error"; exit 1; }
-
-            # successCmd in .releaserc.json runs only when a release was really
-            # published, and writes the version to GITHUB_OUTPUT. The image jobs read
-            # that one value, so no second place derives a version and the two can
-            # never disagree about what v1.4.2 means.
-            - name: Run semantic-release
+            - name: Read version and validate the tag agrees
               id: publish
               env:
-                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+              # The tag and package.json must match. They are written together by
+              # bump-version.mjs, so a mismatch means someone tagged by hand or edited
+              # a manifest afterwards — and publishing an image whose tag disagrees
+              # with the version baked into it is worse than failing here.
               run: |
                   set -Eeuo pipefail
-                  semantic-release
-                  echo "release version: ${version:-<none — this push needs no release>}"
+                  version=$(node -p 'require("./package.json").version')
+
+                  # Docker tags allow a narrower character set than semver, and `1` or
+                  # `latest` are both legal tags that would quietly overwrite the wrong
+                  # image. Validate before this value becomes a tag.
+                  if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+                    echo "::error::package.json version '$version' is not a Docker-safe semver version"
+                    exit 1
+                  fi
+                  if [[ "v$version" != "$RELEASE_TAG" ]]; then
+                    echo "::error::tag '$RELEASE_TAG' does not match package.json version 'v$version'"
+                    echo "The bump script writes both; a mismatch means one was edited by hand."
+                    exit 1
+                  fi
+
+                  # Cargo.toml must agree with the root manifest. They are bumped together
+                  # precisely so a stale one cannot ship a wrong version: env!("CARGO_PKG_VERSION")
+                  # is what the binary reports, and an image tagged vX.Y.Z around a binary
+                  # that says something else is the exact drift this check exists to stop.
+                  cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+                  if [[ "$cargo_version" != "$version" ]]; then
+                    echo "::error::Cargo.toml is on $cargo_version but the release is $version"
+                    exit 1
+                  fi
+
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  echo "Releasing v$version from $RELEASE_TAG"
 
     prepare:
         name: Resolve images
         needs: release
-        # No version out of the release job means no release happened on this push.
-        if: needs.release.outputs.version != ''
         runs-on: ubuntu-latest
         timeout-minutes: 10
         outputs:
             images: ${{ steps.resolve.outputs.images }}
         steps:
             - uses: actions/checkout@v7
+              with:
+                  ref: ${{ inputs.tag || github.ref }}
 
             - id: resolve
               env:
@@ -114,10 +116,11 @@ jobs:
                   GHCR_OWNER: ${{ github.repository_owner }}
               run: |
                   set -Eeuo pipefail
+                  # The version was validated against the tag in the job above, which is
+                  # also where the manifest cross-check happens. It is re-asserted here
+                  # only because an empty value would turn every `:${version}` below into
+                  # a `:latest` push, silently overwriting the wrong image.
                   version="$VERSION"
-                  # semantic-release emits X.Y.Z or X.Y.Z-rc.1. Validate anyway: this
-                  # value becomes an image tag, and `1` and `latest` are both legal tags
-                  # that would quietly overwrite the wrong thing.
                   if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
                     echo "::error::version '$version' is not a Docker-safe semver version"
                     exit 1
@@ -170,7 +173,6 @@ jobs:
     docker:
         name: Publish ${{ matrix.image.package }}
         needs: [release, prepare]
-        if: needs.release.outputs.version != ''
         runs-on: ubuntu-latest
         timeout-minutes: 60
         # Job-level matrix, reading the PREVIOUS JOB's output — which is legal in
@@ -183,7 +185,12 @@ jobs:
             matrix:
                 image: ${{ fromJSON(needs.prepare.outputs.images) }}
         steps:
+            # The TAG, not the default branch. Building from `main` would publish an
+            # image labelled with the release version while its contents came from
+            # whatever landed after the tag — a green publish of the wrong bytes.
             - uses: actions/checkout@v7
+              with:
+                  ref: ${{ inputs.tag || github.ref }}
 
             # Build inputs that are fetched rather than committed. A repo whose
             # Dockerfile COPYs a gitignored dataset needs it in the checkout first, and

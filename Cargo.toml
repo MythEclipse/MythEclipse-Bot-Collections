@@ -1,6 +1,6 @@
 [package]
 name = "mytheclipse-bot-collections"
-version = "1.9.4"
+version = "1.10.0"
 edition = "2024"
 rust-version = "1.99"
 publish = false
