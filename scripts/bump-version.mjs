@@ -344,8 +344,18 @@ function main() {
         process.exit(0);
     }
 
-    const base = upstreamRef(branch);
+    // An explicit `--base <ref>` names the range instead of the branch's upstream. The
+    // manual pre-merge step for a PR branch needs it: the branch is already pushed, so
+    // the upstream range is empty, while the PR's range against main still carries the
+    // feat/breaking commits that decide the bump.
+    const baseFlag = process.argv.indexOf('--base');
+    const explicitBase = baseFlag !== -1 ? (process.argv[baseFlag + 1] ?? '') : '';
+    const base = explicitBase || upstreamRef(branch);
     if (!git(['rev-parse', '--verify', '--quiet', base])) {
+        if (explicitBase) {
+            console.error(`[bump] --base ${explicitBase} is not a known revision.`);
+            process.exit(1);
+        }
         // The branch has never been pushed. There is no range to compare against, so
         // any bump here would be guessed from the entire history. Nothing to do.
         console.log(`[bump] No upstream ${base} yet - first push of this branch. Skipping.`);
@@ -356,6 +366,13 @@ function main() {
     const subjects = pendingSubjects(base, branch);
     const files = pendingFiles(base, branch);
     const kind = bumpKind(messages);
+
+    // Nothing pending means nothing to bump: an empty range must not invent a version.
+    // (`bumpKind([])` would answer "patch", which is why this guard comes first.)
+    if (messages.length === 0) {
+        console.log(`[bump] Nothing pending between ${base} and ${branch}. No bump.`);
+        return;
+    }
 
     // Re-bumping an already-bumped range would skip a release number, and the
     // pre-push hook always runs after the bump commit was made.

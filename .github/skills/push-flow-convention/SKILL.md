@@ -40,8 +40,11 @@ release artifact → VPS deploy → public-site verification. Do not merge with 
 - The second push must carry the tag: `git push --follow-tags`. A plain second push
   lands the branch and leaves the tag local, and nothing publishes.
 - A brand-new branch has no upstream range on its first push, so the bump is skipped
-  there. Before merging a PR, run `npm run bump` (safe by hand, a no-op when HEAD already
-  is the bump commit) and push with `git push --follow-tags`.
+  there, and once the branch is pushed its upstream range is empty. Before merging a PR,
+  run `npm run bump -- --base origin/main` (the range against `main`, so the PR's
+  `feat`/breaking commits decide the bump; safe by hand, a no-op when HEAD already is the
+  bump commit) and push with `git push --follow-tags`. Without `--base`, an empty range
+  bumps nothing.
 - The tag push triggers `.github/workflows/release.yml`: it validates the tag against
   `package.json` and `Cargo.toml`, then publishes `ghcr.io/mytheclipse/booster-role:<version>`
   and moves `:latest`. `workflow_dispatch` with a `tag` input republishes an existing tag.

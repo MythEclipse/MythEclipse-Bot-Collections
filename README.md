@@ -227,9 +227,11 @@ The version is decided on the workstation, before the push, not in CI:
 - The hook stops the first push once (the in-flight push cannot include the commit it
   just made). Push again with `git push --follow-tags` — a plain push leaves the tag local
   and nothing publishes.
-- On a brand-new branch the first push has no upstream range, so the bump is skipped.
-  Before merging a PR run `npm run bump` (safe to re-run; a no-op when HEAD already is the
-  bump commit) and `git push --follow-tags`.
+- On a brand-new branch the first push has no upstream range, so the bump is skipped,
+  and once the branch is pushed its upstream range is empty. Before merging a PR run
+  `npm run bump -- --base origin/main` (the range against `main`, so the PR's `feat` or
+  breaking commits decide the bump; safe to re-run, a no-op when HEAD already is the bump
+  commit) and `git push --follow-tags`. Without `--base`, an empty range bumps nothing.
 - The tag triggers `.github/workflows/release.yml`, which validates the tag against
   `package.json` and `Cargo.toml` and publishes `ghcr.io/mytheclipse/booster-role:<version>`
   plus `:latest`. `workflow_dispatch` with a `tag` input republishes an existing tag.
