@@ -12,6 +12,7 @@
         "build:ssr": "vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
         "types:check": "tsc --noEmit",
+        "test": "vitest run",
         "check": "vp check",
         "check:fix": "vp check --fix",
         "bump": "node scripts/bump-version.mjs",
@@ -35,10 +36,12 @@
     "devDependencies": {
         "@types/node": "^26.6.12",
         "concurrently": "^10.1.0",
+        "jsdom": "^25.0.0",
         "laravel-vite-plugin": "^3.2.1",
         "lefthook": "^2.3.2",
         "nodemon": "3.1.14",
-        "vite-plus": "1.10.0"
+        "vite-plus": "1.10.0",
+        "vitest": "^5.1.2"
     },
     "overrides": {
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"
