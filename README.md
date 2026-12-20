@@ -41,7 +41,7 @@ React frontend built with Vite and served by the same binary as the API.
 src/
   app.rs                 Application::configure(): routes, middleware, migrations
   config/                Typed settings (Discord, Booster, Web, CORS, database)
-  routes/                web.rs (Inertia pages), api.rs (/api/*)
+  routes/                web.rs (Inertia pages), api.rs (/api/*), catalog.rs (route inventory)
   http/handlers/         health, public, auth (OAuth + session), admin, pages
   http/middleware/       Inertia shared props
   domain/                Pure rules: role guards, boost eligibility, verification
@@ -51,13 +51,13 @@ src/
   console/               `discord:gateway`, `booster-role:encrypt-user-ids`
   models/                Row types (`booster_roles` has no single-column key)
   testing.rs             Test harness defaults
-database/migrations/     `booster_roles` (+ framework sessions table)
+database/migrations/     `booster_roles` (adopts an existing table; no-op when present)
 resources/js/            Inertia app: pages, layouts, components, legal, i18n
 resources/css/app.css    Tailwind v4 entry + design tokens
 resources/views/app.html Inertia root view (pre-paint theme/locale script)
 deploy/                  booster-role.service, dcbot-web.service
-scripts/                 deploy-direct.sh (artifact deploy), bump-version.mjs
-tests/                   Unit, feature (Inertia + API), store/backfill tests, fixtures
+scripts/                 deploy-direct.sh (artifact deploy), bump-version.mjs (pre-push semver bump)
+tests/                   Unit, feature (Inertia + API), store/backfill, route-inventory and legal-text tests; fixtures
 ```
 
 ## Requirements
@@ -71,13 +71,15 @@ tests/                   Unit, feature (Inertia + API), store/backfill tests, fi
 ```bash
 cp .env.example .env
 # fill DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET / DISCORD_GUILD_ID / DISCORD_TOKEN,
-# SESSION_SECRET (any long random string), APP_KEY (`cargo run -- key:generate`) and
-# BOOSTER_ENCRYPTION_KEY; DATABASE_URL points at a local Postgres
+# SESSION_SECRET (any long random string) and BOOSTER_ENCRYPTION_KEY; DATABASE_URL
+# points at a local Postgres
 
 cargo run -- migrate --force
 npm install
 npm run dev        # cargo run (HTTP on :4025) + Vite dev server together
 ```
+
+No `APP_KEY` is needed: the app does not use framework sessions or cookie encryption.
 
 Other useful commands:
 
@@ -110,7 +112,6 @@ All variables are documented in `.env.example`. The important ones:
 | `DISCORD_TOKEN` | web + bot | Bot token: command registration, guild/role/member reads, role writes |
 | `SESSION_SECRET` | web | HMAC key for the stateless `dcbot_session` cookie (7 days) and the OAuth state cookie (10 minutes) |
 | `PUBLIC_BASE_URL` | web | Public origin; the OAuth redirect URI is `<base>/api/auth/discord/callback` |
-| `APP_KEY` | web | Framework cookie/session encryption key |
 | `SERVER_PORT` | web | Listen port (default `4025`; legacy `PORT` is honoured when unset) |
 | `DATABASE_URL` | web + bot | Postgres connection |
 | `BOOSTER_ENCRYPTION_KEY` | bot; optional web | Encrypts stored Discord user ids; when the web process has it, the role-safety panel can decrypt ids to check boost eligibility |
@@ -122,13 +123,17 @@ All variables are documented in `.env.example`. The important ones:
 | `BOOSTER_PRIVACY_URL`, `BOOSTER_TERMS_URL`, `BOOSTER_CONTACT_EMAIL` | bot | Shown by `/booster-role privacy` and `mydata` |
 
 The legacy variable names are unchanged, so the existing Bitwarden secret sets keep
-working. Two notes for the web secret set (`dcbot-web`):
+working as they are — the web process needs no new secret. The one optional addition
+to `dcbot-web` is `BOOSTER_ENCRYPTION_KEY`: with it the role-safety panel decrypts
+the stored user id and can report boost eligibility; without it the panel keeps the
+legacy behaviour (the stored id is ciphertext, so the member lookup cannot run and
+eligibility is reported as failed).
 
-- add `APP_KEY` (`cargo run -- key:generate` writes a `base64:` key; 32 bytes
-  decoded) — the framework needs it to encrypt its own session cookie on web routes;
-- add `BOOSTER_ENCRYPTION_KEY` if the role-safety panel should report boost
-  eligibility. Without it the panel keeps the legacy behaviour: the stored id is
-  ciphertext, so the member lookup cannot run and eligibility is reported as failed.
+The dashboard does not use the framework session: authentication is the stateless
+`dcbot_session` HMAC cookie set on `/api/auth/*`, and every web route is a GET. The
+web middleware group therefore runs without `EncryptCookies`, `StartSession` and
+`PreventRequestForgery` (see `src/app.rs`), which is why `APP_KEY` and a sessions
+table are not needed.
 
 ## HTTP surface
 
@@ -208,13 +213,38 @@ Caddy (in the `asepharyana/infra` repository) proxies `dcbot.asepharyana.my.id` 
 The `Dockerfile` builds the same artifact into an image (the default command runs
 `migrate --force` then `discord:gateway`; pass `serve` for the dashboard).
 
+## Release
+
+The version is decided on the workstation, before the push, not in CI:
+
+- `lefthook` installs `pre-commit` (`cargo fmt`, `npm run check`) and `pre-push`
+  (`cargo check --all-targets --locked`, then the bump) on `npm install`.
+- `scripts/bump-version.mjs` reads the commits about to be pushed: a `BREAKING CHANGE:`
+  footer or `type!:` subject bumps major, any `feat:` bumps minor, anything else bumps
+  patch. It rewrites `package.json`, `package-lock.json`, `Cargo.toml` and `Cargo.lock`
+  together, commits `chore: adjust package.json version (bump)` and creates the annotated
+  `vX.Y.Z` tag.
+- The hook stops the first push once (the in-flight push cannot include the commit it
+  just made). Push again with `git push --follow-tags` — a plain push leaves the tag local
+  and nothing publishes.
+- On a brand-new branch the first push has no upstream range, so the bump is skipped,
+  and once the branch is pushed its upstream range is empty. Before merging a PR run
+  `npm run bump -- --base origin/main` (the range against `main`, so the PR's `feat` or
+  breaking commits decide the bump; safe to re-run, a no-op when HEAD already is the bump
+  commit) and `git push --follow-tags`. Without `--base`, an empty range bumps nothing.
+- The tag triggers `.github/workflows/release.yml`, which validates the tag against
+  `package.json` and `Cargo.toml` and publishes `ghcr.io/mytheclipse/booster-role:<version>`
+  plus `:latest`. `workflow_dispatch` with a `tag` input republishes an existing tag.
+- `CHANGELOG.md` is maintained by hand from the commit history; entries up to 1.9.4 were
+  written by semantic-release.
+
 ## Deliberate differences from the TypeScript version
 
 - **Session/auth**: unchanged — the same stateless HMAC `dcbot_session` cookie,
   `dcbot_oauth_state` state cookie, Discord OAuth URLs and callback path.
-- **Framework session cookie**: the framework now starts its own session on web
-  routes (`laravel_session`, `SESSION_DRIVER=database`, table `sessions`). It is not
-  used for authentication; `dcbot_session` is.
+- **No framework session**: the web middleware group drops `EncryptCookies`,
+  `StartSession` and `PreventRequestForgery`; authentication is the same stateless
+  `dcbot_session` cookie as before, and no sessions table or `APP_KEY` is needed.
 - **CORS preflight**: `OPTIONS /api/*` answers 200 with the same `Access-Control-*`
   headers Hono sent (Hono used 204).
 - **Cleanup of unreadable rows**: the legacy sweep tried to delete such a row by the
@@ -230,6 +260,8 @@ The `Dockerfile` builds the same artifact into an image (the default command run
 - **Diagnostics playground**: the rules live only in Rust (`domain/verification.rs`);
   the playground posts to `/api/admin/diagnostics` instead of running a second
   TypeScript copy.
+- **Unknown `/api/*`**: answers 404 with a JSON body `{"message":"Not Found"}` (the
+  framework's API fallback; the Hono app sent plain-text `404 Not Found`).
 
 ## Legal
 

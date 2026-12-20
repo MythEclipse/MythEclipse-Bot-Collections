@@ -1,3 +1,5 @@
+use laravel::Application;
+
 use app::config::Settings;
 use app::discord::events::{BOOST_GREETINGS, EligibilityChange, eligibility_changed, greeting_for};
 use app::domain::boost_eligibility::assert_boost_eligibility;
@@ -349,4 +351,160 @@ fn settings_derive_urls_and_defaults() {
         ..settings
     };
     assert!(!plain.is_secure_base());
+}
+
+#[test]
+fn config_compatibility_caps_and_defaults() {
+    use app::config::{cleanup_interval_ms, retention_days};
+
+    assert_eq!(retention_days(None), 29.0);
+    assert_eq!(retention_days(Some("")), 29.0);
+    assert_eq!(retention_days(Some("0")), 29.0);
+    assert_eq!(retention_days(Some("-3")), 29.0);
+    assert_eq!(retention_days(Some("abc")), 29.0);
+    assert_eq!(retention_days(Some("7")), 7.0);
+    assert_eq!(retention_days(Some("30")), 30.0);
+    assert_eq!(retention_days(Some("45")), 30.0);
+    assert_eq!(retention_days(Some("1e400")), 29.0);
+
+    assert_eq!(cleanup_interval_ms(None), 300_000);
+    assert_eq!(cleanup_interval_ms(Some("")), 300_000);
+    assert_eq!(cleanup_interval_ms(Some("0")), 300_000);
+    assert_eq!(cleanup_interval_ms(Some("abc")), 300_000);
+    assert_eq!(cleanup_interval_ms(Some("60000")), 60_000);
+    assert_eq!(cleanup_interval_ms(Some("0.5")), 1);
+}
+
+#[laravel::test]
+async fn settings_from_the_test_environment_keep_the_legacy_defaults(_app: Application) {
+    let settings = Settings::from_config();
+
+    assert_eq!(settings.eligibility_role_id, "1206431347925852162");
+    assert_eq!(settings.cleanup_interval_ms, 300_000);
+    assert_eq!(settings.retention_days, 29);
+    assert_eq!(settings.retention_ms, 29 * 86_400_000);
+    assert_eq!(
+        settings.privacy_url,
+        "https://dcbot.asepharyana.my.id/apps/booster-role/privacy"
+    );
+    assert_eq!(
+        settings.terms_url,
+        "https://dcbot.asepharyana.my.id/apps/booster-role/terms"
+    );
+    assert_eq!(settings.contact_email, "superaseph@gmail.com");
+    assert_eq!(settings.public_base_url, "https://dcbot.example.test");
+    assert_eq!(
+        settings.callback_url(),
+        "https://dcbot.example.test/api/auth/discord/callback"
+    );
+    assert!(settings.anchor_role_id.is_none());
+    assert!(settings.greeting_channel_id.is_none());
+}
+
+#[test]
+fn public_base_url_loses_trailing_slashes() {
+    use app::config::normalize_base_url;
+
+    assert_eq!(
+        normalize_base_url("https://dcbot.example.test/"),
+        "https://dcbot.example.test"
+    );
+    assert_eq!(
+        normalize_base_url("https://dcbot.example.test"),
+        "https://dcbot.example.test"
+    );
+    assert_eq!(normalize_base_url("http://localhost:4025//"), "http://localhost:4025");
+    assert_eq!(
+        normalize_base_url("https://dcbot.example.test/base/"),
+        "https://dcbot.example.test/base"
+    );
+}
+
+#[tokio::test]
+async fn transient_retry_retries_until_success() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    let calls = AtomicU32::new(0);
+    let result: Result<u32, String> = app::support::retry::with_transient_retry("test", 5, || {
+        let attempt = calls.fetch_add(1, Ordering::SeqCst) + 1;
+        async move {
+            if attempt < 3 {
+                Err("connection refused".to_owned())
+            } else {
+                Ok(attempt)
+            }
+        }
+    })
+    .await;
+
+    assert_eq!(result.unwrap(), 3);
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn transient_retry_stops_on_a_non_transient_error() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    let calls = AtomicU32::new(0);
+    let result: Result<(), String> = app::support::retry::with_transient_retry("test", 5, || {
+        calls.fetch_add(1, Ordering::SeqCst);
+        async { Err("Missing Permissions".to_owned()) }
+    })
+    .await;
+
+    assert_eq!(result.unwrap_err(), "Missing Permissions");
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn transient_retry_gives_up_after_the_last_attempt() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    let calls = AtomicU32::new(0);
+    let result: Result<(), String> = app::support::retry::with_transient_retry("test", 2, || {
+        calls.fetch_add(1, Ordering::SeqCst);
+        async { Err("dns error: failed to lookup address".to_owned()) }
+    })
+    .await;
+
+    assert!(result.is_err());
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn dashboard_loaders_report_missing_configuration() {
+    use app::http::handlers::admin::{load_overview, load_roles};
+
+    let mut settings = Settings {
+        discord_token: None,
+        discord_client_id: None,
+        discord_client_secret: None,
+        discord_guild_id: None,
+        session_secret: None,
+        public_base_url: "https://dcbot.example.test".to_owned(),
+        database_url: None,
+        anchor_role_id: None,
+        eligibility_role_id: "1206431347925852162".to_owned(),
+        cleanup_interval_ms: 300_000,
+        greeting_channel_id: None,
+        encryption_key: None,
+        retention_days: 29,
+        retention_ms: 29 * 86_400_000,
+        privacy_url: "https://dcbot.example.test/apps/booster-role/privacy".to_owned(),
+        terms_url: "https://dcbot.example.test/apps/booster-role/terms".to_owned(),
+        contact_email: "superaseph@gmail.com".to_owned(),
+    };
+
+    assert_eq!(
+        load_overview(&settings).await.unwrap_err(),
+        "DISCORD_GUILD_ID is not set"
+    );
+    assert_eq!(load_roles(&settings).await.unwrap_err(), "DISCORD_GUILD_ID is not set");
+
+    settings.discord_guild_id = Some("guild".to_owned());
+    assert_eq!(
+        load_overview(&settings).await.unwrap_err(),
+        "DISCORD_TOKEN is not set, so the guild cannot be read"
+    );
+    assert_eq!(load_roles(&settings).await.unwrap_err(), "DISCORD_TOKEN is not set");
 }

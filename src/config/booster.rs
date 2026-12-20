@@ -108,7 +108,7 @@ impl Settings {
             discord_client_secret: present(discord.client_secret),
             discord_guild_id: present(discord.guild_id),
             session_secret: present(web.session_secret),
-            public_base_url: web.public_base_url.trim_end_matches('/').to_owned(),
+            public_base_url: normalize_base_url(&web.public_base_url),
             database_url: present(database.url),
             anchor_role_id: present(booster.anchor_role_id),
             eligibility_role_id: booster.eligibility_role_id,
@@ -133,13 +133,19 @@ impl Settings {
     }
 }
 
+/// The OAuth redirect URI is built from this value, so a trailing slash would
+/// produce `//api/auth/discord/callback`, which Discord does not match.
+pub fn normalize_base_url(url: &str) -> String {
+    url.trim_end_matches('/').to_owned()
+}
+
 fn present(value: Option<String>) -> Option<String> {
     value
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
 }
 
-fn retention_days(configured: Option<&str>) -> f64 {
+pub fn retention_days(configured: Option<&str>) -> f64 {
     let parsed = configured.and_then(|value| value.trim().parse::<f64>().ok());
     match parsed {
         Some(days) if days.is_finite() && days > 0.0 => days.min(MAX_RETENTION_DAYS),
@@ -151,7 +157,7 @@ fn retention_ms_rounded_days(retention_ms: i64) -> i64 {
     (retention_ms as f64 / 86_400_000.0).round() as i64
 }
 
-fn cleanup_interval_ms(configured: Option<&str>) -> u64 {
+pub fn cleanup_interval_ms(configured: Option<&str>) -> u64 {
     let parsed = configured.and_then(|value| value.trim().parse::<f64>().ok());
     match parsed {
         Some(ms) if ms.is_finite() && ms != 0.0 => {

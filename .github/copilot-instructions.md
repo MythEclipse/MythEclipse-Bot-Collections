@@ -82,6 +82,8 @@ npm run check / npm run check:fix      # Vite Plus lint + format
 
 ## Git
 
-- Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`, …) drive semantic-release.
-- Commit and push go straight to `main` (the deploy workflow runs on `main`); do not
-  open a PR unless the user asks.
+- Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`, …) drive the local
+  `pre-push` version bump (`scripts/bump-version.mjs`; `feat` → minor, breaking → major,
+  anything else → patch). The bump commit and the `vX.Y.Z` tag are created by that
+  script, never by hand; the tag triggers the release workflow.
+- Work on a branch and merge through a PR; never push directly to `main`.
