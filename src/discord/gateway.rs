@@ -248,7 +248,7 @@ impl EventHandler for BoosterRoleEventHandler {
                     return;
                 };
 
-                let variant = rand::Rng::random_range(&mut rand::rng(), 0..BOOST_GREETINGS.len());
+                let variant = rand::random_range(0..BOOST_GREETINGS.len());
                 let content = greeting_for(variant, &user_id);
 
                 if let Err(error) = ChannelId::new(channel_id).say(&ctx.http, content).await {
