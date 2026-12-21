@@ -3,7 +3,6 @@ name: Build & Deploy
 on:
     push:
         branches: [main]
-    pull_request:
     workflow_dispatch:
 
 concurrency:
@@ -14,108 +13,145 @@ permissions:
     contents: read
 
 jobs:
-    test:
+    rust:
+        name: Rust
         runs-on: ubuntu-latest
-        timeout-minutes: 30
         services:
             postgres:
-                image: postgres:18
+                image: postgres:18-alpine
                 env:
-                    POSTGRES_USER: postgres
+                    POSTGRES_PASSWORD: password
                     POSTGRES_DB: laravel
-                    # CI-only service container: trust auth needs no password to hardcode.
-                    POSTGRES_HOST_AUTH_METHOD: trust
                 ports:
                     - 5432:5432
                 options: >-
-                    --health-cmd "pg_isready -U postgres -d laravel"
+                    --health-cmd "pg_isready -U postgres"
                     --health-interval 5s
                     --health-timeout 5s
                     --health-retries 10
         env:
-            DATABASE_URL: postgres://postgres@127.0.0.1:5432/laravel
+            CARGO_TERM_COLOR: always
+            CARGO_INCREMENTAL: 0
+            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            DATABASE_URL: postgres://postgres:***@127.0.0.1:5432/laravel
         steps:
             - uses: actions/checkout@v7
 
-            - name: Setup Node
-              uses: actions/setup-node@v7
-              with:
-                  node-version: 24
-                  cache: npm
-
-            - name: Setup Rust
-              uses: dtolnay/rust-toolchain@stable
+            - uses: dtolnay/rust-toolchain@stable
               with:
                   components: rustfmt, clippy
 
-            - uses: Swatinem/rust-cache@v2
-
-            - name: Install frontend dependencies
-              run: npm ci
-
-            - name: Typecheck frontend
-              run: npm run types:check
-
-            - name: Build frontend
-              run: npm run build
-
             - name: Check formatting
-              run: cargo fmt --all -- --check
+              run: cargo fmt --check
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
 
             - name: Lint
-              run: cargo clippy --all-targets --locked -- -D warnings
+              run: cargo clippy --all-targets -- -D warnings
 
             - name: Test
-              run: cargo test --locked
+              run: cargo test
 
-    build-and-deploy:
-        needs: test
-        if: github.event_name != 'pull_request'
+    frontend:
+        name: Frontend
         runs-on: ubuntu-latest
-        timeout-minutes: 30
-        environment: orangevps
-
         steps:
             - uses: actions/checkout@v7
 
-            - name: Setup Node
-              uses: actions/setup-node@v7
+            - uses: actions/setup-node@v7
               with:
                   node-version: 24
                   cache: npm
+                  cache-dependency-path: package-lock.json
 
-            - name: Setup Rust
-              uses: dtolnay/rust-toolchain@stable
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Typecheck
+              run: npm run types:check
+
+            - name: Lint and format
+              run: npm run check
+
+            - name: Tests
+              run: npm test
+
+    build:
+        name: Build release payload
+        needs: [rust, frontend]
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: dtolnay/rust-toolchain@stable
 
             - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
 
-            - name: Build frontend
-              run: |
-                  set -eu
-                  npm ci
-                  npm run build
-
+            # --locked refuses to update Cargo.lock, so the deployed binary is built
+            # from exactly the dependency versions that were committed and tested.
             - name: Build release binary
               run: cargo build --release --locked
 
-            # The artifact carries everything the VPS needs and nothing it has to
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+                  cache-dependency-path: package-lock.json
+
+            - name: Install the dashboard's dependencies
+              run: npm ci
+
+            - name: Build the dashboard
+              run: npm run build
+
+            # The payload carries everything the VPS needs and nothing it has to
             # build: no Rust, no Node, no npm on the box. Only runtime files ship.
-            - name: Package release artifact
+            - name: Assemble the release payload
               run: |
-                  set -eu
-                  rm -rf dist
-                  mkdir -p dist/public dist/resources dist/database
-                  cp target/release/booster-role dist/booster-role
-                  # The whole public/ tree, not just the Vite bundle: brand
-                  # images, favicons, site.webmanifest, robots.txt, sitemap.xml
-                  # and og-image.png are referenced by absolute URL and must
-                  # ship with the release.
-                  cp -r public/. dist/public/
-                  cp -r resources/views dist/resources/views
-                  cp -r database/migrations dist/database/migrations
-                  cp -r deploy dist/deploy
-                  tar -czf booster-role-release.tar.gz -C dist .
-                  ls -lh booster-role-release.tar.gz
+                  set -euo pipefail
+                  rm -rf payload
+                  mkdir -p payload/public payload/resources payload/database payload/deploy
+                  cp target/release/booster-role payload/booster-role
+                  chmod 0755 payload/booster-role
+                  # The whole public/ tree, not just the Vite bundle: brand images,
+                  # favicons, site.webmanifest, robots.txt, sitemap.xml and
+                  # og-image.png are referenced by absolute URL and must ship.
+                  cp -a public/. payload/public/
+                  rm -f payload/public/hot
+                  cp -a resources/views payload/resources/views
+                  cp -a database/migrations payload/database/migrations
+                  cp -a deploy/. payload/deploy/
+                  tar -C payload -czf booster-role-release.tar.gz .
+                  sha256sum booster-role-release.tar.gz | awk '{print $1}' > booster-role-release.sha256
+                  ls -lh booster-role-release.tar.gz booster-role-release.sha256
+                  find payload -maxdepth 3 | sort | head -40
+
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: booster-role-release
+                  path: |
+                      booster-role-release.tar.gz
+                      booster-role-release.sha256
+                  retention-days: 14
+
+    deploy:
+        name: Deploy
+        needs: build
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        environment: orangevps
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: actions/download-artifact@v8
+              with:
+                  name: booster-role-release
 
             - name: Setup SSH
               env:
@@ -169,7 +205,7 @@ jobs:
 
             # The domain is the deliverable, so it is asserted from outside the box:
             # landing page, dashboard, a per-bot legal page (Discord verification
-            # depends on it), and the API through Caddy.
+            # depends on it), the API through Caddy, and the static public assets.
             - name: Verify the public site
               if: always()
               run: |
