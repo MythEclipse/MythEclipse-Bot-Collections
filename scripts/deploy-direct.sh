@@ -206,6 +206,10 @@ fi
   die "release binary booster-role missing or not executable — the artifact is not a booster-role build"
 [ -f "$RELEASE_DIR/public/build/manifest.json" ] || \
   die "public/build/manifest.json missing — the dashboard would render without assets"
+for asset in favicon.ico site.webmanifest brand/logo-mark-64.png brand/badge-gmw.png brand/badge-booster-role.png; do
+  [ -f "$RELEASE_DIR/public/$asset" ] || \
+    die "public/$asset missing — logos, favicons and the PWA manifest would 404"
+done
 [ -f "$RELEASE_DIR/resources/views/app.html" ] || \
   die "resources/views/app.html missing — every Inertia page would 500"
 [ -d "$RELEASE_DIR/database/migrations" ] || \

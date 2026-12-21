@@ -106,7 +106,11 @@ jobs:
                   rm -rf dist
                   mkdir -p dist/public dist/resources dist/database
                   cp target/release/booster-role dist/booster-role
-                  cp -r public/build dist/public/build
+                  # The whole public/ tree, not just the Vite bundle: brand
+                  # images, favicons, site.webmanifest, robots.txt, sitemap.xml
+                  # and og-image.png are referenced by absolute URL and must
+                  # ship with the release.
+                  cp -r public/. dist/public/
                   cp -r resources/views dist/resources/views
                   cp -r database/migrations dist/database/migrations
                   cp -r deploy dist/deploy
@@ -173,4 +177,10 @@ jobs:
                   curl -fsS -m 15 -o /dev/null -w 'landing %{http_code}\n' https://dcbot.asepharyana.my.id/
                   curl -fsS -m 15 -o /dev/null -w 'dashboard %{http_code}\n' https://dcbot.asepharyana.my.id/dashboard
                   curl -fsS -m 15 -o /dev/null -w 'legal %{http_code}\n' https://dcbot.asepharyana.my.id/apps/booster-role/privacy
+                  # Static public/ assets are part of the page: a release that
+                  # omits them renders broken logos, favicons and PWA manifest.
+                  for asset in favicon.ico favicon-32x32.png site.webmanifest \
+                      brand/logo-mark-64.png brand/badge-gmw.png brand/badge-booster-role.png; do
+                    curl -fsS -m 15 -o /dev/null -w "$asset %{http_code}\n" "https://dcbot.asepharyana.my.id/$asset"
+                  done
                   curl -fsS -m 15 https://dcbot.asepharyana.my.id/api/public/bots | head -c 200; echo
