@@ -1,17 +1,13 @@
 import { Link } from '@inertiajs/react';
 import * as React from 'react';
+import { BrandLogo } from '../components/BrandLogo';
 import { localeNames, locales, useLocale, type Locale } from '../lib/i18n';
 import { useTheme } from '../lib/theme';
 
 /** One wordmark, one link. A second copy in the footer would only add noise. */
 function Brand({ as }: { as: 'link' | 'text' }): React.ReactElement {
     const { t } = useLocale();
-    const content = (
-        <>
-            MythEclipse
-            <small className="brand-tag">{t('brand.tag')}</small>
-        </>
-    );
+    const content = <BrandLogo size={as === 'link' ? 'md' : 'sm'} tag={t('brand.tag')} />;
 
     return as === 'link' ? (
         <Link className="brand" href="/">

@@ -1,5 +1,6 @@
-import { Head, Link } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import * as React from 'react';
+import { SeoHead } from '../components/SeoHead';
 import { useLocale } from '../lib/i18n';
 import { Shell } from '../layouts/Shell';
 
@@ -16,7 +17,11 @@ export default function Error({ error }: Props): React.ReactElement {
 
     return (
         <Shell>
-            <Head title={notFound ? `${t('notFound.h1')} — MythEclipse Bot Collections` : `Error ${error.status}`} />
+            <SeoHead
+                title={notFound ? `${t('notFound.h1')} — MythEclipse Bot Collections` : `Error ${error.status}`}
+                description={notFound ? 'The requested page could not be found.' : error.message}
+                noindex
+            />
             <main className="legal container" id="main">
                 <h1>{notFound ? t('notFound.h1') : `${error.status}`}</h1>
                 <p className="legal-date">

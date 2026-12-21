@@ -1,6 +1,7 @@
-import { Head, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import * as React from 'react';
 import { RoleDiagnostics, RoleSafety } from '../components/RoleSafety';
+import { SeoHead } from '../components/SeoHead';
 import { useLocale } from '../lib/i18n';
 import type { MessageKey } from '../lib/i18n/en';
 import type { GuildOverview, ManagedRoleReviews, SessionUser } from '../lib/types';
@@ -38,7 +39,12 @@ export default function Dashboard({
 
     return (
         <Shell>
-            <Head title="Dashboard — MythEclipse Bot Collections" />
+            <SeoHead
+                title="Dashboard — MythEclipse Bot Collections"
+                description="Manage Booster Role settings, verify cosmetic role safety, and inspect live Discord server state."
+                path="/dashboard"
+                noindex
+            />
             <main className="dashboard container" id="main">
                 <div className="dashboard-top">
                     <div>

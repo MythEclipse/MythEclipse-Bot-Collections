@@ -1,5 +1,6 @@
-import { Head, Link } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import * as React from 'react';
+import { SeoHead } from '../components/SeoHead';
 import { findLegalApp } from '../legal';
 import type { LegalDocumentKind } from '../legal/types';
 import { useLocale } from '../lib/i18n';
@@ -20,7 +21,12 @@ export default function LegalDocument({ slug, kind }: { slug: string; kind: Lega
     if (!app) {
         return (
             <Shell>
-                <Head title={`${t('legal.notFound.title')} — MythEclipse Bot Collections`} />
+                <SeoHead
+                    title={`${t('legal.notFound.title')} — MythEclipse Bot Collections`}
+                    description="No legal document lives at this address."
+                    path={`/apps/${slug}/${kind}`}
+                    noindex
+                />
                 <LegalShell
                     title={t('legal.notFound.title')}
                     subtitle={t('legal.notFound.subtitle')}
@@ -35,7 +41,11 @@ export default function LegalDocument({ slug, kind }: { slug: string; kind: Lega
 
     return (
         <Shell>
-            <Head title={`${app.name} — ${kindLabel} — MythEclipse Bot Collections`} />
+            <SeoHead
+                title={`${app.name} — ${kindLabel} — MythEclipse Bot Collections`}
+                description={`${kindLabel} for ${app.name}, part of the MythEclipse Bot Collections.`}
+                path={`/apps/${app.slug}/${kind}`}
+            />
             <LegalShell
                 crumb={
                     <>

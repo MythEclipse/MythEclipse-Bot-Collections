@@ -1,0 +1,26 @@
+{
+    "name": "MythEclipse Bot Collections",
+    "short_name": "MythEclipse",
+    "description": "A small, carefully built collection of Discord bots. Booster Role gives your boosters cosmetic roles that stay cosmetic.",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#10120f",
+    "theme_color": "#10120f",
+    "icons": [
+        {
+            "src": "/android-chrome-192x192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "/android-chrome-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "/apple-touch-icon.png",
+            "sizes": "180x180",
+            "type": "image/png"
+        }
+    ]
+}

@@ -1,6 +1,7 @@
-import { Head, Link } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import * as React from 'react';
 import { ProductCard } from '../components/ProductCard';
+import { SeoHead } from '../components/SeoHead';
 import { legalApps } from '../legal';
 import { contactEmail } from '../legal/types';
 import { useLocale } from '../lib/i18n';
@@ -10,7 +11,11 @@ import { Shell } from '../layouts/Shell';
 export default function Landing({ products }: { products: BotProduct[] }): React.ReactElement {
     return (
         <Shell>
-            <Head title="MythEclipse Bot Collections — Discord bots for better communities" />
+            <SeoHead
+                title="MythEclipse Bot Collections — Discord bots for better communities"
+                description="MythEclipse Bot Collections — a small, carefully built collection of Discord bots. One dashboard for every server that runs Booster Role or GMW."
+                path="/"
+            />
             <main id="main">
                 <Hero />
                 <ProductSection products={products} />
@@ -45,7 +50,18 @@ function Hero(): React.ReactElement {
                 <div className="orbit-ring ring-one" />
                 <div className="orbit-ring ring-two" />
                 <figure className="hero-proof">
-                    <p className="proof-command">/booster-role claim</p>
+                    <div className="proof-header">
+                        <img
+                            className="pixel-art proof-avatar"
+                            src="/brand/logo-mark-64.png"
+                            alt=""
+                            width={36}
+                            height={36}
+                            aria-hidden="true"
+                            decoding="async"
+                        />
+                        <p className="proof-command">/booster-role claim</p>
+                    </div>
                     <ul className="proof-options">
                         <li>
                             <span>name</span>

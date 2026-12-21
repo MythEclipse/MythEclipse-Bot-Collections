@@ -1,14 +1,97 @@
 <!DOCTYPE html>
 <html lang="en">
     <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="color-scheme" content="dark light" />
         <meta name="theme-color" content="#10120f" />
         <meta
             name="description"
             content="MythEclipse Bot Collections — a small set of carefully built Discord bots. Booster Role gives your boosters cosmetic roles that stay cosmetic."
         />
+        <meta
+            name="keywords"
+            content="MythEclipse, Discord bot, Booster Role, GMW, Guild Moderation Watcher, Discord server management, cosmetic roles"
+        />
+        <meta name="author" content="MythEclipse" />
+        <meta name="robots" content="index, follow" />
+
+        <!-- Icons & PWA -->
+        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+        <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+        <link rel="manifest" href="/site.webmanifest" />
+
+        <!-- Canonical & Open Graph -->
+        <link rel="canonical" href="https://dcbot.asepharyana.my.id/" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="MythEclipse Bot Collections" />
+        <meta property="og:title" content="MythEclipse Bot Collections — Discord bots for better communities" />
+        <meta
+            property="og:description"
+            content="A small, carefully built collection of Discord bots. One dashboard for every server that runs one."
+        />
+        <meta property="og:url" content="https://dcbot.asepharyana.my.id/" />
+        <meta property="og:image" content="https://dcbot.asepharyana.my.id/og-image.png" />
+        <meta property="og:image:type" content="image/png" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta
+            property="og:image:alt"
+            content="MythEclipse Bot Collections — pixelated eclipse bot emblem on dark basalt with lime highlights"
+        />
+        <meta property="og:locale" content="en_US" />
+        <meta property="og:locale:alternate" content="id_ID" />
+
+        <!-- Twitter Card -->
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="MythEclipse Bot Collections — Discord bots for better communities" />
+        <meta
+            name="twitter:description"
+            content="A small, carefully built collection of Discord bots. One dashboard for every server that runs one."
+        />
+        <meta name="twitter:image" content="https://dcbot.asepharyana.my.id/og-image.png" />
+        <meta
+            name="twitter:image:alt"
+            content="MythEclipse Bot Collections — pixelated eclipse bot emblem on dark basalt with lime highlights"
+        />
+
+        <!-- Structured Data (JSON-LD) -->
+        <script type="application/ld+json">
+            {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {
+                        "@type": "Organization",
+                        "name": "MythEclipse",
+                        "url": "https://dcbot.asepharyana.my.id/",
+                        "logo": "https://dcbot.asepharyana.my.id/android-chrome-512x512.png"
+                    },
+                    {
+                        "@type": "WebSite",
+                        "name": "MythEclipse Bot Collections",
+                        "url": "https://dcbot.asepharyana.my.id/",
+                        "description": "A small, carefully built collection of Discord bots. One dashboard for every server that runs one."
+                    },
+                    {
+                        "@type": "SoftwareApplication",
+                        "name": "Booster Role",
+                        "applicationCategory": "CommunicationApplication",
+                        "operatingSystem": "Discord",
+                        "description": "Gives server boosters cosmetic roles that stay strictly cosmetic."
+                    },
+                    {
+                        "@type": "SoftwareApplication",
+                        "name": "Nous (GMW — Guild Moderation Watcher)",
+                        "applicationCategory": "CommunicationApplication",
+                        "operatingSystem": "Discord",
+                        "description": "Moderation watcher bot for Discord communities."
+                    }
+                ]
+            }
+        </script>
+
         <title inertia>MythEclipse Bot Collections — Discord bots for better communities</title>
         <script>
             // Resolve theme and language before paint: no flash, and React reads the
@@ -23,7 +106,7 @@
                     root.dataset.theme = theme;
                     root.style.colorScheme = theme;
                     var meta = document.querySelector('meta[name="theme-color"]');
-                    if (meta) meta.setAttribute('content', theme === 'light' ? '#f6f4ec' : '#10120f');
+                    if (meta) meta.setAttribute('content', theme === 'light' ? '#eef1e6' : '#10120f');
                     var locale = localStorage.getItem('mytheclipse.locale');
                     if (!locale) {
                         locale = (navigator.language || 'en').toLowerCase().indexOf('id') === 0 ? 'id' : 'en';
