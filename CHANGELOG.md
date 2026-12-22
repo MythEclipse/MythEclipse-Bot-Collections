@@ -4,6 +4,13 @@ From v1.10.0 the version is decided locally by `scripts/bump-version.mjs` in the
 `pre-push` hook and this file is maintained by hand from the commit history. Entries up to
 v1.9.4 were written by semantic-release.
 
+## [Unreleased]
+
+### Bug Fixes
+
+* **ci:** `vp fmt` ignores `.github/**` so synced workflow files no longer fail `npm run check` (`74470df`).
+* **deps:** `minimatch` is overridden to 11.0.21, clearing GHSA-c859-jr93-m5j4; Dependabot lanes are rendered from the manifests the repo has (`fce9b7e`).
+
 ## [1.10.0] — 2026-12-20
 
 ### Features
