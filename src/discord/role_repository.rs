@@ -122,12 +122,12 @@ impl RoleRepository for DiscordRoleRepository {
                 .ok_or_else(|| BoosterRoleError::internal("Discord returned no role id"))?
                 .to_owned();
 
-            // Discord assigns a new role above @everyone regardless of where it
-            // should sit, so its position is set explicitly afterwards.
+            // Discord ignores `position` on the single-role PATCH endpoint, so
+            // move the new role through Modify Guild Role Positions instead.
             let position = input.position.max(1);
-            let response = client::patch(format!("{DISCORD_API}/guilds/{}/roles/{id}", self.guild_id))
+            let response = client::patch(&url)
                 .header("authorization", &auth)
-                .json(json!({ "position": position }))
+                .json(json!([{ "id": id, "position": position }]))
                 .await
                 .map_err(|error| BoosterRoleError::internal(format!("Discord position role failed: {error}")))?;
             ensure_success(response, "position role").await?;
