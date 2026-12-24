@@ -3,6 +3,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use laravel::context::Context as AppContext;
 use serenity::all::{
     Attachment, AttachmentId, ChannelId, Client, CommandDataOption, CommandDataOptionValue, CommandInteraction,
     Context, CreateInteractionResponse, CreateInteractionResponseFollowup, CreateInteractionResponseMessage,
@@ -80,7 +81,13 @@ pub async fn run_gateway() -> Result<(), String> {
     .await?;
     tracing::info!(guild_id = %guild_id, "Guild commands registered");
 
-    login_with_retry(settings, token, store, guild_id).await?;
+    // Serenity runs event callbacks on its own tokio tasks, so capture the
+    // application context here and re-enter it in every callback that touches
+    // Laravel's database or HTTP client.
+    let app_context = AppContext::current()
+        .ok_or_else(|| "discord:gateway must run inside the Laravel application context".to_owned())?;
+
+    login_with_retry(settings, token, store, guild_id, app_context).await?;
 
     tracing::info!("Bot is running");
     Ok(())
@@ -95,6 +102,7 @@ async fn login_with_retry(
     token: String,
     store: Arc<PostgresBoosterRoleStore>,
     guild_id: String,
+    app_context: AppContext,
 ) -> Result<(), String> {
     let intents = GatewayIntents::GUILDS | GatewayIntents::GUILD_MEMBERS;
     let mut attempt = 1;
@@ -106,6 +114,7 @@ async fn login_with_retry(
             settings: settings.clone(),
             store: store.clone(),
             guild_id: guild_id.clone(),
+            app_context: app_context.clone(),
         };
 
         let outcome = async {
@@ -147,6 +156,7 @@ struct BoosterRoleEventHandler {
     settings: Settings,
     store: Arc<PostgresBoosterRoleStore>,
     guild_id: String,
+    app_context: AppContext,
 }
 
 impl BoosterRoleEventHandler {
@@ -184,17 +194,18 @@ impl EventHandler for BoosterRoleEventHandler {
         let settings = self.settings.clone();
         let store = self.store.clone();
         let guild_id = self.guild_id.clone();
+        let app_context = self.app_context.clone();
 
         // First tick fires immediately, then every cleanup interval: boosts that
         // ended while the bot was down are reconciled on startup.
-        tokio::spawn(async move {
+        tokio::spawn(app_context.scope(async move {
             let mut ticker = tokio::time::interval(Duration::from_millis(settings.cleanup_interval_ms));
 
             loop {
                 ticker.tick().await;
                 run_cleanup_sweep(&ctx, &settings, &store, &guild_id).await;
             }
-        });
+        }));
 
         tracing::info!(interval_ms = self.settings.cleanup_interval_ms, "Boost cleanup started");
     }
@@ -233,8 +244,13 @@ impl EventHandler for BoosterRoleEventHandler {
             EligibilityChange::Lost => {
                 // Removal does not depend on the role anchor position.
                 let service = self.service(0);
+                let outcome = self
+                    .app_context
+                    .clone()
+                    .scope(service.remove_role_for_lost_boost(&guild_id, &user_id))
+                    .await;
 
-                if let Err(error) = service.remove_role_for_lost_boost(&guild_id, &user_id).await {
+                if let Err(error) = outcome {
                     tracing::error!(%error, guild_id, user_id, "Failed to remove booster role after boost ended");
                 }
             }
@@ -273,12 +289,16 @@ impl EventHandler for BoosterRoleEventHandler {
         let request = build_request(&command, &self.settings.eligibility_role_id);
         let anchor_position = resolve_anchor_position(&ctx, &self.settings);
         let service = self.service(anchor_position);
+        let disclosure = self.disclosure();
         let responder = SerenityResponder {
             http: ctx.http.clone(),
             interaction: command,
         };
 
-        handle_interaction(&request, &service, &self.disclosure(), &responder).await;
+        self.app_context
+            .clone()
+            .scope(handle_interaction(&request, &service, &disclosure, &responder))
+            .await;
     }
 }
 
