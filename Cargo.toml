@@ -14,7 +14,7 @@ name = "booster-role"
 path = "src/main.rs"
 
 [dependencies]
-laravel-rust = { version = "0.5", features = ["database-postgres"] }
+laravel-rust = { version = "0.7", features = ["database-postgres"] }
 serenity = { version = "0.12", default-features = false, features = [
     "client",
     "gateway",
