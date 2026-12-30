@@ -46,9 +46,10 @@ impl FieldCipher {
 
         let params = scrypt::Params::new(SCRYPT_LOG_N, SCRYPT_R, SCRYPT_P)
             .map_err(|error| format!("invalid scrypt parameters: {error}"))?;
-        let mut key = [0u8; KEY_BYTES];
+        let mut key = vec![0u8; KEY_BYTES];
         scrypt::scrypt(secret.as_bytes(), SALT, &params, &mut key)
             .map_err(|error| format!("key derivation failed: {error}"))?;
+        let key: [u8; KEY_BYTES] = key.try_into().map_err(|_| "derived key length mismatch".to_owned())?;
 
         Ok(Self {
             key,
