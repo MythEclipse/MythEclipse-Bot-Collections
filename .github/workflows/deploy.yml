@@ -184,7 +184,16 @@ jobs:
                   sed -i 's/\r$//' ~/.ssh/id_ed25519
                   chmod 600 ~/.ssh/id_ed25519
                   ssh-keygen -y -f ~/.ssh/id_ed25519 >/dev/null 2>&1 || { echo "SSH key invalid"; exit 1; }
-                  ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+                  # Retry ssh-keyscan a few times; on transient DNS/network issues
+                  # the first attempt may return nothing, which would later cause
+                  # "Host key verification failed" on the deploy step.
+                  for i in 1 2 3 4 5; do
+                      ssh-keyscan -H -T 10 "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null && break
+                      echo "ssh-keyscan attempt $i failed, retrying in 3s..."
+                      sleep 3
+                  done
+                  grep -q "$VPS_HOST" ~/.ssh/known_hosts \
+                      || { echo "ERROR: ssh-keyscan failed for ${VPS_HOST} after 5 attempts"; exit 1; }
                   echo "SSH key OK for ${VPS_HOST}"
 
             - name: Ship deploy script to VPS
