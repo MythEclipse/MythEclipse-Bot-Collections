@@ -7,12 +7,12 @@ import { createRoot } from 'react-dom/client';
 import { LocaleProvider } from './lib/i18n';
 
 void createInertiaApp({
-    resolve: (name) => {
-        const pages = import.meta.glob('./pages/*.tsx', { eager: true }) as Record<
+    resolve: async (name) => {
+        const pages = import.meta.glob('./pages/*.tsx') as Record<
             string,
-            { default: React.ComponentType<Record<string, unknown>> }
+            () => Promise<{ default: React.ComponentType<Record<string, unknown>> }>
         >;
-        return pages[`./pages/${name}.tsx`];
+        return (await pages[`./pages/${name}.tsx`]()).default;
     },
     setup({ el, App, props }) {
         createRoot(el).render(

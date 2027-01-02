@@ -88,7 +88,7 @@ function RoleRow({ role }: { role: ManagedRoleReview }): React.ReactElement {
                         return (
                             <li key={check.label}>
                                 <strong>{labelKeys[check.label] ? t(labelKeys[check.label]) : check.label}</strong>:{' '}
-                                {check.detail}. {fixKey ? t(fixKey) : ''}
+                                {checkDetail(check, t)} {fixKey ? t(fixKey) : ''}
                             </li>
                         );
                     })}
@@ -133,7 +133,7 @@ export function RoleDiagnostics({ guildId }: { guildId: string }): React.ReactEl
     const { t } = useLocale();
     const [state, setState] = React.useState<RoleState>(sampleState);
     const [result, setResult] = React.useState<VerificationResult | null>(null);
-    const [error, setError] = React.useState<string | null>(null);
+    const [failed, setFailed] = React.useState(false);
     const update = <Key extends keyof RoleState>(key: Key, value: RoleState[Key]) =>
         setState((current) => ({ ...current, [key]: value }));
 
@@ -171,11 +171,11 @@ export function RoleDiagnostics({ guildId }: { guildId: string }): React.ReactEl
                 })
                 .then((next) => {
                     setResult(next);
-                    setError(null);
+                    setFailed(false);
                 })
-                .catch((reason: unknown) => {
+                .catch(() => {
                     if (controller.signal.aborted) return;
-                    setError(reason instanceof Error ? reason.message : String(reason));
+                    setFailed(true);
                 });
         }, 150);
 
@@ -256,9 +256,9 @@ export function RoleDiagnostics({ guildId }: { guildId: string }): React.ReactEl
             </div>
 
             <div className="check-table-wrap" role="region" aria-label={t('diag.region')} tabIndex={0}>
-                {error && (
+                {failed && (
                     <p className="form-error error-note" role="alert">
-                        {error}
+                        {t('diag.requestError')}
                     </p>
                 )}
                 {result && <CheckTable result={result} />}
@@ -284,13 +284,25 @@ function CheckTable({ result }: { result: VerificationResult }): React.ReactElem
                 {result.checks.map((check) => (
                     <tr key={check.label} className={check.passed ? 'check-pass' : 'check-fail'}>
                         <td>{labelKeys[check.label] ? t(labelKeys[check.label]) : check.label}</td>
-                        <td>{check.detail}</td>
+                        <td>{checkDetail(check, t)}</td>
                         <td>{check.passed ? t('diag.pass') : t('diag.fail')}</td>
                     </tr>
                 ))}
             </tbody>
         </table>
     );
+}
+
+function checkDetail(check: VerificationResult['checks'][number], t: (key: MessageKey) => string): string {
+    const keys: Record<string, { pass: MessageKey; fail: MessageKey }> = {
+        'Booster eligibility': { pass: 'detail.boosterEligibility.pass', fail: 'detail.boosterEligibility.fail' },
+        'Role ownership': { pass: 'detail.roleOwnership.pass', fail: 'detail.roleOwnership.fail' },
+        'Bot-managed role': { pass: 'detail.botManaged.pass', fail: 'detail.botManaged.fail' },
+        'Cosmetic permissions': { pass: 'detail.cosmeticPermissions.pass', fail: 'detail.cosmeticPermissions.fail' },
+        'Safe role position': { pass: 'detail.safePosition.pass', fail: 'detail.safePosition.fail' },
+    };
+    const key = keys[check.label];
+    return key ? t(check.passed ? key.pass : key.fail) : check.detail;
 }
 
 function parsePermissions(value: string): string[] {

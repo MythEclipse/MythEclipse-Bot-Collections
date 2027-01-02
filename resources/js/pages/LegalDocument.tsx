@@ -6,14 +6,6 @@ import type { LegalDocumentKind } from '../legal/types';
 import { useLocale } from '../lib/i18n';
 import { Shell } from '../layouts/Shell';
 
-/**
- * Legal documents are per bot, not per site: each Discord application links to
- * its own terms and privacy URLs, so one shared page would describe the wrong
- * app as soon as the collection grows.
- *
- * The document bodies ship in English only — they are the binding text — so a
- * translated page states that plainly instead of pretending otherwise.
- */
 export default function LegalDocument({ slug, kind }: { slug: string; kind: LegalDocumentKind }): React.ReactElement {
     const { t, locale } = useLocale();
     const app = findLegalApp(slug);
@@ -23,7 +15,7 @@ export default function LegalDocument({ slug, kind }: { slug: string; kind: Lega
             <Shell>
                 <SeoHead
                     title={`${t('legal.notFound.title')} — MythEclipse Bot Collections`}
-                    description="No legal document lives at this address."
+                    description={t('legal.notFound.subtitle')}
                     path={`/apps/${slug}/${kind}`}
                     noindex
                 />
@@ -43,7 +35,7 @@ export default function LegalDocument({ slug, kind }: { slug: string; kind: Lega
         <Shell>
             <SeoHead
                 title={`${app.name} — ${kindLabel} — MythEclipse Bot Collections`}
-                description={`${kindLabel} for ${app.name}, part of the MythEclipse Bot Collections.`}
+                description={t('legal.seo.description', { document: kindLabel, app: app.name })}
                 path={`/apps/${app.slug}/${kind}`}
             />
             <LegalShell
@@ -55,9 +47,9 @@ export default function LegalDocument({ slug, kind }: { slug: string; kind: Lega
                     </>
                 }
                 title={`${app.name} — ${kindLabel}`}
-                subtitle={`${kind === 'privacy' ? t('legal.updated') : t('legal.effective')}: ${document.updated}`}
+                subtitle={`${kind === 'privacy' ? t('legal.updated') : t('legal.effective')}: ${new Date(document.updated + 'T00:00:00Z').toLocaleDateString(locale === 'id' ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}`}
                 notice={locale === 'en' ? null : t('legal.notice')}
-                body={document.body}
+                body={<div lang={locale}>{document.body[locale]}</div>}
             />
         </Shell>
     );
@@ -88,8 +80,10 @@ function LegalShell({
     notice?: string | null;
     body: React.ReactNode;
 }): React.ReactElement {
+    const { t } = useLocale();
     return (
         <main className="legal container" id="main">
+            <p className="eyebrow">{t('legal.label')}</p>
             {crumb && <p className="legal-crumb">{crumb}</p>}
             <h1>{title}</h1>
             <p className="legal-date">{subtitle}</p>

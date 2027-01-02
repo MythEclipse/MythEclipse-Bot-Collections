@@ -1,7 +1,7 @@
 import { Bullets, Section, Table } from './blocks';
 import { contactEmail, type AppLegal } from './types';
 
-const gmwUpdated = 'December 12, 2026';
+const gmwUpdated = '2026-12-12';
 
 const privacyBody = (
     <>
@@ -237,10 +237,232 @@ const termsBody = (
     </>
 );
 
+const privacyBodyId = (
+    <>
+        <p>
+            Kebijakan ini hanya berlaku untuk bot <strong>Nous (GMW — Guild Moderation Watcher)</strong> dalam
+            MythEclipse Bot Collection. Bot lain memiliki kebijakan privasi sendiri. Dokumen ini menjelaskan data yang
+            diproses saat bot dipasang di server, gateway intent yang diminta, penggunaan inferensi AI untuk moderasi,
+            data yang disimpan, serta masa penyimpanan dan penghapusannya.
+        </p>
+        <Section title="Gateway intent Discord yang diminta">
+            <p>
+                Discord mengelompokkan akses ke event melalui intent. Nous (GMW) hanya meminta intent yang diperlukan
+                untuk memoderasi pesan dan nama panggilan anggota di kanal non-NSFW yang dipantau.
+            </p>
+            <Table
+                head={['Intent', 'Diminta', 'Kegunaan', 'Data yang disimpan']}
+                rows={[
+                    [
+                        'Guilds (standar)',
+                        'Ya',
+                        'Membaca metadata server, kanal, thread, topik, penanda NSFW, dan role untuk menghormati pengecualian kanal, kanal NSFW, dan role staf yang dikecualikan.',
+                        'ID server, ID kanal/thread, nama dan topik kanal, penanda NSFW, serta ID role.',
+                    ],
+                    [
+                        'Guild Messages (standar)',
+                        'Ya',
+                        'Menerima event pembuatan, pengeditan, dan penghapusan pesan agar pesan yang diedit diperiksa ulang dan pesan yang dihapus dicatat dengan benar dalam log audit.',
+                        'ID pesan, riwayat edit, waktu penghapusan, dan status moderasi.',
+                    ],
+                    [
+                        'Message Content (privileged)',
+                        'Ya',
+                        'Membaca teks pesan, edit, embed, stiker, dan metadata lampiran di kanal non-NSFW yang dipantau untuk moderasi AI otomatis. Pemeriksaan mencakup ujaran kebencian/SARA, pelecehan, konten NSFW eksplisit, penipuan/phishing, promosi perjudian, serta upaya menghindari moderasi dengan memecah konten ke beberapa pesan pendek berurutan.',
+                        'Isi pesan, riwayat edit, metadata lampiran, dan hasil moderasi AI.',
+                    ],
+                    [
+                        'Server Members (privileged)',
+                        'Ya',
+                        'Membaca nama tampilan/nama panggilan dan ID role anggota untuk mendeteksi nama yang menyinggung, menghormati pengecualian role staf, dan mereset nama yang melanggar.',
+                        'ID pengguna penulis, nama pengguna, salinan nama tampilan/nama panggilan, dan ID role dalam metadata pesan.',
+                    ],
+                    [
+                        'Presence (privileged)',
+                        'Tidak',
+                        'Tidak diminta dan tidak diaktifkan. Bot tidak membaca status online, aktivitas, atau status kustom.',
+                        'Tidak ada.',
+                    ],
+                ]}
+            />
+        </Section>
+        <Section title="Data yang diproses">
+            <Table
+                head={['Data', 'Tujuan', 'Penyimpanan']}
+                rows={[
+                    [
+                        'ID server, kanal, thread, dan pesan Discord',
+                        'Membatasi aturan moderasi, pengecualian kanal, dan log audit sesuai server.',
+                        'Disimpan di database PostgreSQL kami',
+                    ],
+                    [
+                        'Isi pesan dan riwayat edit di kanal non-NSFW yang dipantau',
+                        'Memeriksa kepatuhan terhadap aturan, mendeteksi pelanggaran yang dipecah ke beberapa pesan, dan menampilkan konteks moderasi kepada administrator server.',
+                        'Disimpan dengan enkripsi AES-256-GCM, dengan masa penyimpanan bawaan 30 hari',
+                    ],
+                    [
+                        'Metadata lampiran dan salinan arsip moderasi',
+                        'Memeriksa gambar/stiker untuk konten NSFW, penipuan, atau kebencian serta menyimpan bukti jika pesan yang melanggar dihapus.',
+                        'Disimpan dengan masa penyimpanan bawaan 30 hari',
+                    ],
+                    [
+                        'ID pengguna penulis, nama pengguna, nama tampilan/nama panggilan, dan ID role',
+                        'Mendeteksi nama yang menyinggung, menghormati pengecualian role staf, dan mencatat tindakan moderasi.',
+                        'Disimpan di database kami',
+                    ],
+                    [
+                        'Hasil moderasi AI, log tindakan, dan cache analisis gambar dengan kunci hash MD5 media',
+                        'Mencatat tindakan delete_message / reset_nickname dan menghindari analisis ulang media yang sama.',
+                        'Disimpan di database kami',
+                    ],
+                    [
+                        'Status kehadiran, status suara, DM, email, kata sandi, dan profil pelacakan iklan',
+                        'Tidak diperlukan oleh fitur bot.',
+                        'Tidak dikumpulkan',
+                    ],
+                ]}
+            />
+        </Section>
+        <Section title="Penggunaan data dan inferensi AI">
+            <Bullets
+                items={[
+                    'Memeriksa pesan, edit, lampiran gambar non-NSFW, dan nama tampilan yang dicurigai berdasarkan aturan moderasi server.',
+                    'Mendeteksi upaya menghindari moderasi melalui beberapa pesan, misalnya memecah kata terlarang ke pesan pendek berurutan dari penulis yang sama, lalu menghapus semua fragmen yang terlibat.',
+                    'Menghapus pesan yang melanggar dan mereset nama panggilan yang menyinggung secara otomatis, dengan nama pengganti jika nama tampilan global juga menyinggung.',
+                    'Menampilkan antrean moderasi, hasil pemeriksaan, dan statistik server di dashboard operator (https://gmw.asepharyana.my.id).',
+                    'Teks pesan, deskripsi gambar non-NSFW, dan nama tampilan yang dicurigai dikirim ke endpoint inferensi LLM yang kompatibel dengan OpenAI dan diatur oleh operator, hanya untuk menghasilkan keputusan moderasi.',
+                    'Hasil moderasi yang telah dianonimkan dan dibersihkan dari informasi pengenal pribadi, beserta contoh singkat pelanggaran aturan, dapat digunakan untuk melatih lebih lanjut pengklasifikasi moderasi konten internal kami yang bersifat privat. Tujuannya mengurangi kesalahan deteksi dan meningkatkan pengenalan bahasa gaul serta upaya penghindaran dalam bahasa Indonesia dan Inggris. Data tidak dijual, tidak dibagikan kepada pihak ketiga atau pengiklan, dan tidak digunakan untuk melatih model AI generatif publik atau serbaguna.',
+                ]}
+            />
+        </Section>
+        <Section title="Batasan penggunaan data">
+            <Bullets
+                items={[
+                    'Kami tidak membaca DM, melacak status kehadiran/online, atau merekam audio suara.',
+                    'Kami tidak menerapkan penghapusan otomatis di kanal bertanda NSFW atau kanal yang telah dikecualikan.',
+                    'Kami tidak mereset nama panggilan anggota yang memiliki role staf yang telah dikecualikan.',
+                    'Kami tidak menjual, menyewakan, atau membagikan data server kepada pengiklan maupun pialang data.',
+                    'Kami tidak melatih model AI generatif publik atau serbaguna menggunakan pesan pengguna, dan tidak membagikan data ke kumpulan data pelatihan AI pihak ketiga.',
+                    'Kami tidak menjalankan analitik pihak ketiga atau skrip pelacak di dashboard.',
+                ]}
+            />
+        </Section>
+        <Section title="Lokasi penyimpanan dan akses data">
+            <p>
+                Data disimpan di database PostgreSQL pada server yang kami operasikan. Arsip lampiran moderasi disimpan
+                di penyimpanan yang dikendalikan operator. Token bot, kunci API LLM, dan kredensial database disimpan di
+                Bitwarden Secrets Manager dan hanya dapat dibaca oleh akun layanan yang menjalankan bot. Akses ke host
+                dibatasi untuk operator melalui kunci SSH.
+            </p>
+            <p>
+                Isi pesan, riwayat edit, serta analisis/bukti moderasi dienkripsi sebelum ditulis ke PostgreSQL
+                menggunakan <strong>AES-256-GCM</strong> dengan nonce acak 96-bit yang unik untuk setiap kolom. Kunci
+                enkripsi 256-bit hanya disimpan di Bitwarden Secrets Manager, bukan di database atau kode sumber,
+                sehingga dump database mentah tidak dapat dibaca tanpa kunci.
+            </p>
+        </Section>
+        <Section title="Masa penyimpanan dan penghapusan">
+            <Bullets
+                items={[
+                    <>
+                        Pesan dan lampiran yang ditangkap dihapus otomatis setelah <strong>30 hari</strong> di
+                        lingkungan produksi melalui tugas pembersihan terjadwal.
+                    </>,
+                    'Mengeluarkan bot dari server langsung menghentikan seluruh pengumpulan event untuk server tersebut.',
+                    'Administrator server atau pengguna dapat meminta penghapusan data tersimpan untuk server atau ID penggunanya melalui email kontak di bawah.',
+                ]}
+            />
+        </Section>
+        <Section title="Anak-anak">
+            <p>
+                Bot ini tidak ditujukan untuk anak-anak. Discord mensyaratkan usia minimal 13 tahun, atau lebih tinggi
+                jika diwajibkan hukum setempat. Kami tidak dengan sengaja menyimpan data pengguna di bawah usia
+                tersebut.
+            </p>
+        </Section>
+        <Section title="Perubahan kebijakan">
+            <p>
+                Halaman ini diperbarui ketika perilaku bot, intent, atau aturan penyimpanan berubah. Tanggal di bagian
+                atas menunjukkan versi yang berlaku.
+            </p>
+        </Section>
+        <Section title="Kontak">
+            <p>
+                Pertanyaan, permintaan penghapusan, atau laporan penyalahgunaan dapat dikirim ke{' '}
+                <a href={'mailto:' + contactEmail}>{contactEmail}</a>. Lihat juga{' '}
+                <a href="/apps/gmw/terms">ketentuan layanan Nous (GMW)</a>.
+            </p>
+        </Section>
+    </>
+);
+
+const termsBodyId = (
+    <>
+        <p>
+            Ketentuan ini berlaku untuk bot <strong>Nous (GMW — Guild Moderation Watcher)</strong> dalam MythEclipse Bot
+            Collection dan dashboard-nya di <a href="https://gmw.asepharyana.my.id">gmw.asepharyana.my.id</a>. Dengan
+            memasang bot atau menggunakan dashboard-nya, kamu menyetujui ketentuan ini. Jika tidak setuju, keluarkan bot
+            dari servermu.
+        </p>
+        <Section title="Fungsi layanan">
+            <p>
+                Nous (GMW) menyediakan moderasi konten otomatis dengan bantuan AI untuk server Discord. Bot memantau
+                kanal non-NSFW yang telah diatur, memeriksa pesan, edit, lampiran, serta nama panggilan, menghapus pesan
+                yang melanggar termasuk pelanggaran yang dipecah ke beberapa pesan, mereset nama yang menyinggung, dan
+                mencatat tindakan di dashboard moderasi server.
+            </p>
+        </Section>
+        <Section title="Izin bot">
+            <p>
+                Bot meminta izin <strong>View Channels</strong>, <strong>Read Message History</strong>,{' '}
+                <strong>Manage Messages</strong>, dan <strong>Manage Nicknames</strong> (nilai izin{' '}
+                <code>134292480</code>). Bot tidak memerlukan <code>Administrator</code>. Agar reset nama panggilan
+                berfungsi, role bot harus berada di atas role anggota biasa di Pengaturan Server → Role.
+            </p>
+        </Section>
+        <Section title="Tanggung jawab administrator server">
+            <p>
+                Kamu harus memiliki wewenang untuk memasang bot dan mengatur aturan moderasi di servermu. Kamu
+                bertanggung jawab memberi tahu anggota bahwa moderasi otomatis aktif, mengatur pengecualian kanal dan
+                role staf dengan tepat, serta meninjau tindakan moderasi.
+            </p>
+        </Section>
+        <Section title="Akurasi moderasi otomatis">
+            <p>
+                Moderasi berbasis AI dapat salah menandai konten yang tidak melanggar atau melewatkan konten yang
+                melanggar. Moderator server tetap bertanggung jawab atas pengelolaan komunitas dan peninjauan
+                penghapusan pesan atau reset nama panggilan otomatis.
+            </p>
+        </Section>
+        <Section title="Aturan penggunaan">
+            <Bullets
+                items={[
+                    'Jangan gunakan bot untuk melanggar Ketentuan Layanan atau Pedoman Komunitas Discord.',
+                    'Jangan mencoba melewati batas permintaan, menyalahgunakan endpoint inferensi AI, atau menyelidiki dashboard tanpa izin.',
+                    'Jangan gunakan bot untuk mengumpulkan pesan bagi pelatihan pihak ketiga yang tidak terkait atau untuk pengawasan.',
+                ]}
+            />
+        </Section>
+        <Section title="Ketersediaan dan penghentian">
+            <p>
+                Layanan disediakan apa adanya, tanpa jaminan, dan dapat berubah atau berhenti kapan saja. Kamu dapat
+                berhenti menggunakan layanan dengan mengeluarkan bot dari server. Tindakan ini langsung menghentikan
+                pengumpulan event sebagaimana dijelaskan dalam{' '}
+                <a href="/apps/gmw/privacy">kebijakan privasi Nous (GMW)</a>.
+            </p>
+        </Section>
+        <Section title="Kontak">
+            <p>
+                Pertanyaan tentang ketentuan ini dapat dikirim ke <a href={'mailto:' + contactEmail}>{contactEmail}</a>.
+            </p>
+        </Section>
+    </>
+);
+
 export const gmwLegal: AppLegal = {
     slug: 'gmw',
     name: 'Nous (GMW)',
     summary: 'Automated AI moderation for messages and nicknames.',
-    privacy: { updated: gmwUpdated, body: privacyBody },
-    terms: { updated: gmwUpdated, body: termsBody },
+    privacy: { updated: gmwUpdated, body: { en: privacyBody, id: privacyBodyId } },
+    terms: { updated: gmwUpdated, body: { en: termsBody, id: termsBodyId } },
 };
