@@ -171,7 +171,12 @@ jobs:
                   path: /tmp/artifact-check
 
             - name: Verify artifact checksum
-              run: (cd /tmp/artifact-check && sha256sum -c booster-role-release.sha256)
+              run: |
+                  set -eu
+                  # The .sha256 artifact stores the bare hash (no filename), so
+                  # rebuild the "hash  file" line that `sha256sum -c` expects.
+                  cd /tmp/artifact-check
+                  echo "$(cat booster-role-release.sha256)  booster-role-release.tar.gz" | sha256sum -c -
 
             - name: Setup SSH
               env:
