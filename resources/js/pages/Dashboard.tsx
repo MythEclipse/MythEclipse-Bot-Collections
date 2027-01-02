@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import * as React from 'react';
+import { Arrow } from '../components/Arrow';
 import { RoleDiagnostics, RoleSafety } from '../components/RoleSafety';
 import { SeoHead } from '../components/SeoHead';
 import { useLocale } from '../lib/i18n';
@@ -39,15 +40,11 @@ export default function Dashboard({
 
     return (
         <Shell>
-            <SeoHead
-                title="Dashboard — MythEclipse Bot Collections"
-                description="Manage Booster Role settings, verify cosmetic role safety, and inspect live Discord server state."
-                path="/dashboard"
-                noindex
-            />
+            <SeoHead title={t('dash.seo.title')} description={t('dash.lead')} path="/dashboard" noindex />
             <main className="dashboard container" id="main">
                 <div className="dashboard-top">
                     <div>
+                        <p className="eyebrow">{t('dash.label')}</p>
                         <h1>{t('dash.h1')}</h1>
                         <p className="lead">{t('dash.lead')}</p>
                     </div>
@@ -86,12 +83,30 @@ function SignIn({ notice }: { notice: string | null }): React.ReactElement {
 
     return (
         <section className="admin-form">
-            <h2>{t('dash.signIn.heading')}</h2>
-            <p className="muted">{t('dash.signIn.body')}</p>
-            {notice && <p className="form-error">{notice}</p>}
-            <a className="button" href="/api/auth/discord">
-                {t('dash.signIn.button')}
-            </a>
+            <div className="signin-main">
+                <img className="pixel-art" src="/brand/badge-booster-role.png" alt="" width={56} height={56} />
+                <h2>{t('dash.signIn.heading')}</h2>
+                <p className="muted">{t('dash.signIn.body')}</p>
+                {notice && (
+                    <p className="form-error" role="alert">
+                        {notice}
+                    </p>
+                )}
+                <a className="button" href="/api/auth/discord">
+                    {t('dash.signIn.button')}
+                    <Arrow />
+                </a>
+                <p className="signin-note">{t('dash.signIn.note')}</p>
+            </div>
+            <aside className="signin-aside">
+                <p className="eyebrow">{t('dash.signIn.access')}</p>
+                <p>{t('dash.signIn.permissions')}</p>
+                <ol className="signin-steps">
+                    <li>{t('dash.signIn.step1')}</li>
+                    <li>{t('dash.signIn.step2')}</li>
+                    <li>{t('dash.signIn.step3')}</li>
+                </ol>
+            </aside>
         </section>
     );
 }

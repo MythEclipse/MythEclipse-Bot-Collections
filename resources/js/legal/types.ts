@@ -1,10 +1,11 @@
 import type * as React from 'react';
+import type { Locale } from '../lib/i18n';
 
 export type LegalDocumentKind = 'privacy' | 'terms';
 
 export type LegalDocument = {
     updated: string;
-    body: React.ReactElement;
+    body: Record<Locale, React.ReactElement>;
 };
 
 /**
@@ -21,4 +22,4 @@ export type AppLegal = {
 };
 
 export const contactEmail = 'superaseph@gmail.com';
-export const lastUpdated = 'November 1, 2026';
+export const lastUpdated = '2026-11-01';
