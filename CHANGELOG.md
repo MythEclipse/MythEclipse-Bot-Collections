@@ -6,6 +6,11 @@ v1.9.4 were written by semantic-release.
 
 ## [Unreleased]
 
+### Features
+
+* **ci:** unified pipeline — `ci.yml` runs on PRs and pushes to `main`; `release.yml` builds the frontend once, builds each static musl binary once per architecture (`x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`), attaches `booster-role-linux-<arch>.tar.gz` to the GitHub Release and publishes a multi-arch GHCR image from those prebuilt binaries; `deploy.yml` builds a musl binary, uploads it as a workflow artifact and has the VPS pull it by run id.
+* **docker:** `Dockerfile` is a single-stage `alpine:3.21` runtime that copies the prebuilt musl binary (`${TARGETARCH}/booster-role`), adds `ca-certificates`, runs as the non-root `booster-role` user and exposes a `HEALTHCHECK` on `/up`; the image is built for `linux/amd64` and `linux/arm64` via buildx with no Rust or Node toolchain inside Docker.
+
 ### Bug Fixes
 
 * **ci:** `vp fmt` ignores `.github/**` so synced workflow files no longer fail `npm run check` (`74470df`).

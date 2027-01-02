@@ -210,8 +210,12 @@ Two units run the same binary from the same release tree:
 Caddy (in the `asepharyana/infra` repository) proxies `dcbot.asepharyana.my.id` to
 `127.0.0.1:4025` — the app serves both the pages and `/api/*`.
 
-The `Dockerfile` builds the same artifact into an image (the default command runs
-`migrate --force` then `discord:gateway`; pass `serve` for the dashboard).
+The `Dockerfile` packages the prebuilt static musl binary from `release.yml` into a
+minimal `alpine:3.21` image for both `linux/amd64` and `linux/arm64`. Its default
+command runs the framework HTTP + Inertia dashboard on `SERVER_PORT` (4025); run
+`migrate --force` once before starting (`docker run --rm <image> migrate --force`),
+and pass `discord:gateway` to run the Discord bot instead (that mode has no inbound
+HTTP listener, so disable the image healthcheck for it).
 
 ## Release
 
@@ -233,8 +237,11 @@ The version is decided on the workstation, before the push, not in CI:
   breaking commits decide the bump; safe to re-run, a no-op when HEAD already is the bump
   commit) and `git push --follow-tags`. Without `--base`, an empty range bumps nothing.
 - The tag triggers `.github/workflows/release.yml`, which validates the tag against
-  `package.json` and `Cargo.toml` and publishes `ghcr.io/mytheclipse/booster-role:<version>`
-  plus `:latest`. `workflow_dispatch` with a `tag` input republishes an existing tag.
+  `Cargo.toml`, `Cargo.lock` and `package.json`, builds the frontend once and each
+  static musl binary once per architecture, attaches `booster-role-linux-<arch>.tar.gz`
+  to the GitHub Release, and publishes a multi-arch `ghcr.io/mytheclipse/booster-role`
+  image (`linux/amd64` + `linux/arm64`) tagged `<version>` and `:latest` (prereleases
+  do not move `:latest`). `workflow_dispatch` with a `tag` input republishes an existing tag.
 - `CHANGELOG.md` is maintained by hand from the commit history; entries up to 1.9.4 were
   written by semantic-release.
 
