@@ -48,6 +48,7 @@ describe('dependency overrides', () => {
         expect(resolutions.length).toBeGreaterThan(0);
         for (const { path, version } of resolutions) {
             expect(compareVersions(version, PATCHED_MINIMATCH), path).toBeGreaterThanOrEqual(0);
+            expect(compareVersions(version, PINNED_MINIMATCH), path).toBeGreaterThanOrEqual(0);
             expect(version, `${path} must match the package.json override`).toBe(override);
         }
     });
