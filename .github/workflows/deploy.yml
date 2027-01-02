@@ -87,15 +87,25 @@ jobs:
             - uses: actions/checkout@v7
 
             - uses: dtolnay/rust-toolchain@stable
+              with:
+                  targets: x86_64-unknown-linux-musl
 
             - uses: Swatinem/rust-cache@v2
               with:
+                  key: musl-amd64
                   cache-on-failure: true
 
-            # --locked refuses to update Cargo.lock, so the deployed binary is built
-            # from exactly the dependency versions that were committed and tested.
-            - name: Build release binary
-              run: cargo build --release --locked
+            - name: Install musl build tools
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y --no-install-recommends musl-tools cmake
+
+            # A static musl binary runs on any Linux host regardless of glibc,
+            # matching the container image and avoiding runtime library drift.
+            # --locked refuses to update Cargo.lock, so the deployed binary is
+            # built from exactly the dependency versions that were committed.
+            - name: Build release binary (static musl)
+              run: cargo build --release --locked --target x86_64-unknown-linux-musl --bin booster-role
 
             - uses: actions/setup-node@v7
               with:
@@ -115,29 +125,34 @@ jobs:
               run: |
                   set -euo pipefail
                   rm -rf payload
-                  mkdir -p payload/public payload/resources payload/database payload/deploy
-                  cp target/release/booster-role payload/booster-role
+                  mkdir -p payload/public payload/resources/views payload/database/migrations payload/deploy
+                  cp target/x86_64-unknown-linux-musl/release/booster-role payload/booster-role
+                  strip payload/booster-role 2>/dev/null || true
                   chmod 0755 payload/booster-role
+                  file payload/booster-role
                   # The whole public/ tree, not just the Vite bundle: brand images,
                   # favicons, site.webmanifest, robots.txt, sitemap.xml and
                   # og-image.png are referenced by absolute URL and must ship.
                   cp -a public/. payload/public/
                   rm -f payload/public/hot
-                  cp -a resources/views payload/resources/views
-                  cp -a database/migrations payload/database/migrations
+                  cp -a resources/views/. payload/resources/views/
+                  cp -a database/migrations/. payload/database/migrations/
                   cp -a deploy/. payload/deploy/
+                  test -f payload/public/build/manifest.json
+                  test -f payload/resources/views/app.html
                   tar -C payload -czf booster-role-release.tar.gz .
                   sha256sum booster-role-release.tar.gz | awk '{print $1}' > booster-role-release.sha256
                   ls -lh booster-role-release.tar.gz booster-role-release.sha256
                   find payload -maxdepth 3 | sort | head -40
 
-            - uses: actions/upload-artifact@v7
+            - uses: actions/upload-artifact@v4
               with:
                   name: booster-role-release
                   path: |
                       booster-role-release.tar.gz
                       booster-role-release.sha256
                   retention-days: 14
+                  if-no-files-found: error
 
     deploy:
         name: Deploy
@@ -149,9 +164,14 @@ jobs:
         steps:
             - uses: actions/checkout@v7
 
-            - uses: actions/download-artifact@v8
+            # Local verification of the exact artifact the host will pull.
+            - uses: actions/download-artifact@v4
               with:
                   name: booster-role-release
+                  path: /tmp/artifact-check
+
+            - name: Verify artifact checksum
+              run: (cd /tmp/artifact-check && sha256sum -c booster-role-release.sha256)
 
             - name: Setup SSH
               env:
@@ -167,26 +187,81 @@ jobs:
                   ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
                   echo "SSH key OK for ${VPS_HOST}"
 
-            - name: Ship artifact + deploy script to VPS
+            - name: Ship deploy script to VPS
               env:
                   VPS_HOST: ${{ secrets.VPS_HOST }}
                   VPS_USER: ${{ secrets.VPS_USER }}
               run: |
                   set -eu
-                  scp -o BatchMode=yes booster-role-release.tar.gz \
-                      "$VPS_USER@$VPS_HOST:/tmp/booster-role-release.tar.gz"
                   scp -o BatchMode=yes scripts/deploy-direct.sh \
                       "$VPS_USER@$VPS_HOST:/tmp/mytheclipse-deploy.sh"
 
-            - name: Deploy to VPS
+            # The runner never pushes the payload. The host pulls THIS run's
+            # workflow artifact from the GitHub API using a job-scoped token,
+            # verifies its SHA-256, and hands it to the repo's deploy script.
+            - name: Pull artifact on VPS and deploy
               env:
                   VPS_HOST: ${{ secrets.VPS_HOST }}
                   VPS_USER: ${{ secrets.VPS_USER }}
                   DEPLOY_SHA: ${{ github.sha }}
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  GITHUB_REPOSITORY: ${{ github.repository }}
+                  GITHUB_RUN_ID: ${{ github.run_id }}
               run: |
-                  set -eu
+                  set -Eeuo pipefail
                   ssh -o BatchMode=yes "$VPS_USER@$VPS_HOST" \
-                    "bash /tmp/mytheclipse-deploy.sh '$DEPLOY_SHA' /tmp/booster-role-release.tar.gz"
+                    "bash -s -- $(printf '%q' "$GH_TOKEN") $(printf '%q' "$GITHUB_REPOSITORY") $(printf '%q' "$GITHUB_RUN_ID") $(printf '%q' "$DEPLOY_SHA")" <<'REMOTE_EOF'
+                  set -Eeuo pipefail
+                  GH_TOKEN="$1"
+                  REPO="$2"
+                  RUN_ID="$3"
+                  DEPLOY_SHA="$4"
+                  ARTIFACT="booster-role-release"
+                  cd /tmp
+                  rm -rf /tmp/booster-role-artifact /tmp/booster-role-artifact.zip
+
+                  if command -v gh >/dev/null 2>&1; then
+                    GH_TOKEN="$GH_TOKEN" gh run download "$RUN_ID" \
+                      --repo "$REPO" --name "$ARTIFACT" --dir /tmp/booster-role-artifact
+                  else
+                    api="https://api.github.com/repos/${REPO}/actions/runs/${RUN_ID}/artifacts?per_page=100"
+                    json=$(curl -fsSL \
+                      -H "Authorization: Bearer $GH_TOKEN" \
+                      -H "Accept: application/vnd.github+json" "$api")
+                    if command -v jq >/dev/null 2>&1; then
+                      url=$(jq -r --arg name "$ARTIFACT" \
+                        '.artifacts[] | select(.name == $name and .expired == false) | .archive_download_url' \
+                        <<<"$json" | head -1)
+                    else
+                      url=$(python3 -c '
+                  import json, sys
+                  data = json.load(sys.stdin)
+                  for a in data.get("artifacts", []):
+                      if a.get("name") == sys.argv[1] and not a.get("expired"):
+                          print(a["archive_download_url"])
+                          break
+                  ' "$ARTIFACT" <<<"$json")
+                    fi
+                    [[ -n "${url:-}" && "$url" != "null" ]] || {
+                      echo "[deploy] artifact '$ARTIFACT' not found for run $RUN_ID" >&2
+                      exit 1
+                    }
+                    curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+                      -o /tmp/booster-role-artifact.zip "$url"
+                    mkdir -p /tmp/booster-role-artifact
+                    if command -v unzip >/dev/null 2>&1; then
+                      unzip -oq /tmp/booster-role-artifact.zip -d /tmp/booster-role-artifact
+                    else
+                      python3 -m zipfile -e /tmp/booster-role-artifact.zip /tmp/booster-role-artifact
+                    fi
+                    rm -f /tmp/booster-role-artifact.zip
+                  fi
+
+                  cp /tmp/booster-role-artifact/booster-role-release.tar.gz /tmp/booster-role-release.tar.gz
+                  cp /tmp/booster-role-artifact/booster-role-release.sha256 /tmp/booster-role-release.sha256
+                  (cd /tmp && echo "$(cat booster-role-release.sha256)  booster-role-release.tar.gz" | sha256sum -c -)
+                  bash /tmp/mytheclipse-deploy.sh "$DEPLOY_SHA" /tmp/booster-role-release.tar.gz
+                  REMOTE_EOF
 
             # Read-only confirmation for the CI log: the bot has no inbound listener,
             # so its health is systemd state + journal. dcbot-web does listen, so it
